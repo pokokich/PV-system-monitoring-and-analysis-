@@ -20,8 +20,9 @@ from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
 
 from collector import appconf, db, guard
+from collector.version import __version__
 
-from . import admin, analysis, data, goals, health, kpi, llm, security, settings, setup
+from . import admin, analysis, data, goals, health, kpi, llm, security, settings, setup, updates
 from .data import TZ, day_bounds
 
 HERE = Path(__file__).resolve().parent
@@ -43,6 +44,7 @@ app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 app.include_router(admin.router)
 app.include_router(security.router)
 app.include_router(setup.router)
+app.include_router(updates.router)
 app.middleware("http")(security.guard_writes)
 
 
@@ -172,7 +174,7 @@ def site_context(m: data.Model) -> dict:
     changes = [{"day": b["valid_from"], "label": f"{num_bg(b['modules'] * b['kwh_per_module'])} kWh"} for b in batts[1:]]
     ccy_code = (st.get("currency") or "EUR").upper()
     return {"tz_name": data.TZ.key, "site_name": site_name, "brand_line": " · ".join(parts) or "Deye", "ccy": appconf.currency_symbol(ccy_code),
-            "ccy_code": ccy_code, "lang_default": st.get("language") or "",
+            "ccy_code": ccy_code, "lang_default": st.get("language") or "", "app_version": __version__,
             "mppt1": mppt.get(1, "PV1"), "mppt2": mppt.get(2, "PV2"), "has_mppt2": 2 in mppt,
             "batt_desc": batt_desc, "batt_changes": changes,
             "site_lat": m.site[0] if m.site else None, "site_lon": m.site[1] if m.site else None}

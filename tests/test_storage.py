@@ -102,3 +102,69 @@ class StorageTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SecretsPasswordTest(unittest.TestCase):
+    """The Deye password is kept only as its SHA-256 (what Deye's sign-in takes)."""
+
+    def setUp(self):
+        import os
+        import tempfile
+        self.tmp = tempfile.TemporaryDirectory()
+        self.saved = {k: os.environ.pop(k, None) for k in ("SECRETS_PATH", "DEYE_PASSWORD", "DEYE_PASSWORD_SHA256")}
+        os.environ["SECRETS_PATH"] = os.path.join(self.tmp.name, "secrets.json")
+
+    def tearDown(self):
+        import os
+        os.environ.pop("SECRETS_PATH", None)
+        for k, v in self.saved.items():
+            if v is not None:
+                os.environ[k] = v
+        self.tmp.cleanup()
+
+    def test_old_plain_password_is_replaced_by_its_hash(self):
+        import hashlib
+        import json
+        import os
+        from collector import secrets
+        secrets.update({"DEYE_EMAIL": "a@b.c", "DEYE_PASSWORD": "pässword", "DEYE_APP_ID": "1", "DEYE_APP_SECRET": "2"})
+        want = hashlib.sha256("pässword".encode()).hexdigest()
+        self.assertEqual(secrets.deye_password_sha256(), want)
+        stored = json.loads(Path(os.environ["SECRETS_PATH"]).read_text(encoding="utf-8"))
+        self.assertNotIn("DEYE_PASSWORD", stored)
+        self.assertEqual(stored["DEYE_PASSWORD_SHA256"], want)
+        self.assertTrue(secrets.deye_ready())
+
+    def test_env_password_wins_and_config_carries_only_the_hash(self):
+        import hashlib
+        import os
+        from collector import secrets
+        from collector.deye_client import DeyeConfig
+        secrets.update({"DEYE_EMAIL": "a@b.c", "DEYE_PASSWORD_SHA256": "x" * 64, "DEYE_APP_ID": "1",
+                        "DEYE_APP_SECRET": "2"})
+        os.environ["DEYE_PASSWORD"] = "from-env"
+        try:
+            cfg = DeyeConfig.from_env()
+        finally:
+            os.environ.pop("DEYE_PASSWORD")
+        self.assertEqual(cfg.password_sha256, hashlib.sha256(b"from-env").hexdigest())
+        self.assertFalse(hasattr(cfg, "password"))
+
+    def test_missing_password_is_reported(self):
+        from collector import secrets
+        from collector.deye_client import DeyeConfig
+        secrets.update({"DEYE_EMAIL": "a@b.c", "DEYE_APP_ID": "1", "DEYE_APP_SECRET": "2"})
+        self.assertFalse(secrets.deye_ready())
+        with self.assertRaises(KeyError):
+            DeyeConfig.from_env()
+
+
+class VersionTest(unittest.TestCase):
+    def test_newer(self):
+        from web.updates import newer
+        self.assertTrue(newer("v0.3.0", "0.2.0"))
+        self.assertTrue(newer("v0.2.10", "0.2.9"))
+        self.assertFalse(newer("v0.2.0", "0.2.0"))
+        self.assertFalse(newer("v0.1.5", "0.2.0"))
+        self.assertFalse(newer(None, "0.2.0"))
+        self.assertFalse(newer("nightly", "0.2.0"))

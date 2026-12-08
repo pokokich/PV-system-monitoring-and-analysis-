@@ -474,6 +474,19 @@ const PV = (() => {
     document.addEventListener("keydown", (e) => { if (e.key === "Escape" && side.classList.contains("open")) { set(false); btn.focus(); } });
   }
 
+  // a newer release on GitHub: one line in the side menu (the server asks GitHub at most every 12 h)
+  async function updateCheck() {
+    const el = document.querySelector("[data-update]");
+    if (!el) return;
+    try {
+      const v = await api("version");
+      if (!v.newer) return;
+      el.querySelector(".upd-ver").textContent = `v${v.latest}`;
+      el.href = v.url;
+      el.hidden = false;
+    } catch (e) { /* offline: no banner */ }
+  }
+
   // last station frame on every page: green up to 15 min, amber up to 60, red above (the collector polls every 5-7 min)
   async function live() {
     const els = document.querySelectorAll("[data-live]");
@@ -542,7 +555,7 @@ const PV = (() => {
 
   document.addEventListener("DOMContentLoaded", () => {
     enter();
-    initTheme(); initLang(); initMenu(); initToc(); live();
+    initTheme(); initLang(); initMenu(); initToc(); live(); updateCheck();
     setInterval(live, 60000);
   });
 

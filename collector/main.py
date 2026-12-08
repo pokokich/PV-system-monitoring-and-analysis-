@@ -63,7 +63,7 @@ class Collector:
                 DeyeClient(cfg)._get_token()
             except DeyeApiError:
                 log.warning("login with DEYE_PASSWORD failed, trying DEYE_PASSWORD_ALT")
-                cfg.password = alt
+                cfg.password_sha256 = secrets.sha256(alt)
         return cfg
 
     # ------------------------------------------------------------ helpers

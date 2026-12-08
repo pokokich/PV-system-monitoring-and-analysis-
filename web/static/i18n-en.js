@@ -1,6 +1,7 @@
 /* English for the Bulgarian text of the dashboard, used by web/static/i18n.js.
    Keys are the Bulgarian strings with numbers replaced by {0}, {1}...; scripts/i18n-collect.js lists missing ones. */
 window.I18N_EN = {
+"Има нова версия": "New version available",
 "% от времето в месеца; дълго на {0}% ускорява стареенето на LFP, а на минимума значи, че батерията не стига": "% of the time in the month; long periods at {0}% accelerate LFP ageing, and time at the minimum means the battery falls short",
 "% от деня с интегрирани интервали": "% of the day with integrated intervals",
 "% от номиналния капацитет, както го показва BMS (първите {0} модула, от {1}); клетките са с {2}% резерв над номинала; край на живота при {3}%": "% of nominal capacity as reported by the BMS (first {0} modules, of {1}); cells have {2}% reserve above nominal; end of life at {3}%",

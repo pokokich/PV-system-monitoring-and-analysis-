@@ -210,7 +210,7 @@ def setup_deye(x: DeyeIn):
     if not base.endswith("/v1.0"):
         base += "/v1.0"
     cfg = DeyeConfig(base_url=base, app_id=x.app_id.strip(), app_secret=x.app_secret.strip(), email=x.email.strip(),
-                     password=x.password)
+                     password_sha256=secrets.sha256(x.password))
     try:
         client = DeyeClient(cfg, timeout=20, min_interval=1.0)
         stations = client.station_list().get("stationList") or []
@@ -218,7 +218,8 @@ def setup_deye(x: DeyeIn):
         raise HTTPException(400, f"Deye не прие данните: {exc}")
     if not stations:
         raise HTTPException(400, "Входът работи, но в този акаунт няма станции")
-    secrets.update({"DEYE_EMAIL": cfg.email, "DEYE_PASSWORD": cfg.password, "DEYE_APP_ID": cfg.app_id,
+    secrets.update({"DEYE_EMAIL": cfg.email, "DEYE_PASSWORD": None, "DEYE_PASSWORD_SHA256": cfg.password_sha256,
+                    "DEYE_APP_ID": cfg.app_id,
                     "DEYE_APP_SECRET": cfg.app_secret, "DEYE_BASE_URL": base})
     _fill_from_deye(stations)
     return {"ok": True, "stations": [{"id": s.get("id"), "name": s.get("name"), "kwp": s.get("installedCapacity")}

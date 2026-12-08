@@ -25,6 +25,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Tag matches collector/version.py
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        run: test "${GITHUB_REF_NAME#v}" = "$(python -c 'from collector.version import __version__; print(__version__)')"
       - run: pip install -r requirements-desktop.txt httpx==0.28.1
       - run: python -m unittest
       - run: pyinstaller --noconfirm desktop/pvmon.spec

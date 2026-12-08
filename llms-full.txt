@@ -164,13 +164,17 @@ change the provider or its address. Models can be wrong: check each finding agai
   Deye access and the AI key, needs that password once per browser.
 - Changes are accepted only from the dashboard's own pages (origin check), as JSON or PDF.
 - Secrets live only in `.env` or `data/secrets.json`, never in the database or its backups. Do not commit `.env`.
+  The setup page does not keep your Deye password: Deye's sign-in needs only its SHA-256, so that is what
+  `secrets.json` holds (a file from v0.1.x is converted the first time it is read).
 - Access from outside: [docs/public-access.md](docs/public-access.md) (Tailscale Funnel without a domain, or Cloudflare
   Tunnel with one; no open router port).
 
 ## Privacy
 
 No telemetry, no accounts, no data sent to the authors. PV Monitor talks only to: Deye Cloud (your data), PVGIS (EU JRC,
-expected production for your location), Open-Meteo (weather and irradiance) and, if you configure one, your AI provider.
+expected production for your location), Open-Meteo (weather and irradiance), the public GitHub API (at most every
+12 hours, to show "New version available"; nothing about you is sent; `PVMON_UPDATE_CHECK=0` turns it off) and, if you
+configure one, your AI provider.
 
 ## Invoices
 
