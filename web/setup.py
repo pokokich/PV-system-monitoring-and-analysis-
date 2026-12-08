@@ -29,7 +29,7 @@ router = APIRouter()
 
 DEYE_REGIONS = {"eu1": "https://eu1-developer.deyecloud.com/v1.0", "us1": "https://us1-developer.deyecloud.com/v1.0"}
 SETTING_KEYS = ("site_name", "currency", "timezone", "language", "tariff_night_windows", "analysis_language",
-                "llm_provider", "llm_model", "llm_base_url", "setup_done")
+                "llm_provider", "llm_model", "llm_base_url", "setup_done", "billing_reading_day")
 HHMM = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
 
@@ -86,6 +86,7 @@ class SettingsIn(BaseModel):
     llm_model: str | None = Field(None, max_length=120)
     llm_base_url: str | None = Field(None, max_length=300)
     setup_done: bool | None = None
+    billing_reading_day: int | None = Field(None, ge=1, le=28)
     lat: float | None = Field(None, ge=-90, le=90)
     lon: float | None = Field(None, ge=-180, le=180)
 
@@ -132,6 +133,8 @@ def put_app_settings(x: SettingsIn):
             vals[k] = v
     if "tariff_night_windows" in given:
         vals["tariff_night_windows"] = _windows(given["tariff_night_windows"] or [])
+    if "billing_reading_day" in given:
+        vals["billing_reading_day"] = str(given["billing_reading_day"]) if given["billing_reading_day"] else None
     if "setup_done" in given:
         vals["setup_done"] = "1" if given["setup_done"] else None
     clear_key = False

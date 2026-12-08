@@ -22,7 +22,7 @@ from pydantic import BaseModel, Field
 from collector import appconf, db, guard
 from collector.version import __version__
 
-from . import admin, alarms, analysis, data, goals, health, kpi, llm, security, settings, setup, updates
+from . import admin, alarms, analysis, billing, data, goals, health, kpi, llm, security, settings, setup, updates
 from .data import TZ, day_bounds
 
 HERE = Path(__file__).resolve().parent
@@ -131,6 +131,17 @@ def period(m: data.Model, start: str | None, end: str | None) -> tuple[str, str]
 def wall_ms(ts: int) -> int:
     """Unix seconds -> milliseconds of Sofia wall time; charts show them as UTC so every browser sees local time."""
     return (ts + int(datetime.fromtimestamp(ts, TZ).utcoffset().total_seconds())) * 1000
+
+
+def rnd(x, n=2):
+    """Floats rounded inside nested dicts and lists (API answers)."""
+    if isinstance(x, float):
+        return round(x, n)
+    if isinstance(x, dict):
+        return {k: rnd(v, 3 if k == "factor" else n) for k, v in x.items()}
+    if isinstance(x, list):
+        return [rnd(v, n) for v in x]
+    return x
 
 
 def r(x, n=2):
@@ -440,6 +451,12 @@ def api_invoices():
             "before_avg_kwh": r(sum(x["day_kwh"] + x["night_kwh"] for x in last12) / len(last12), 0) if last12 else None,
             "after_avg_ccy": r(sum(x["total_ccy"] for x in after) / len(after), 2) if after else None,
             "after_avg_kwh": r(sum(x["day_kwh"] + x["night_kwh"] for x in after) / len(after), 0) if after else None}
+
+
+@app.get("/api/billing")
+def api_billing():
+    """Billing cycles (invoiced and projected) and the estimated amount of the next invoices."""
+    return rnd(billing.compute(data.model()))
 
 
 @app.get("/healthz")

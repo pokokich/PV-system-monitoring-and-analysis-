@@ -166,6 +166,18 @@ window.KPI_INFO = {
     bg: ["Колко би платил за същата консумация без панели и батерия.", "Консумация × цената на тарифата (ден/нощ) с ДДС.", ""],
     en: ["What the same consumption would have cost without panels and battery.", "Consumption × the day/night tariff price incl. VAT.", ""],
   },
+  "Очаквана сметка": {
+    bg: ["Колко ще излезе сметката за последния приключил цикъл, преди да е дошла фактурата.", "Внос по Deye за всеки час × дневна или нощна цена от Настройки с ДДС; с въведени фактури се коригира по електромера.", "Сравни с фактурата, когато дойде; разликите за минали цикли са в таблицата на страница Икономика."],
+    en: ["What the bill for the last finished billing cycle will be, before the invoice arrives.", "Deye import per hour × the day or night price from Settings incl. VAT; corrected by the meter when invoices are entered.", "Compare with the invoice when it arrives; past differences are in the table on the Economics page."],
+  },
+  "Текущ цикъл: натрупано досега": {
+    bg: ["Сметката за ток, натрупана от началото на цикъла до сега.", "Внос по Deye за всеки час × цената на зоната с ДДС, с корекцията по фактурите, ако има.", "По-малко е по-добре; нощният ток обикновено е по-евтин."],
+    en: ["The electricity bill accumulated since the start of the cycle.", "Deye import per hour × the zone price incl. VAT, with the invoice correction if there is one.", "Lower is better; night power is usually cheaper."],
+  },
+  "Текущ цикъл: прогноза до отчета": {
+    bg: ["Очакваната сума за текущия цикъл.", "Натрупаното досега + оставащите дни, среднопретеглено: по очакваното слънце (50%), по темпото от последните 14 дни (25%) и по сезонната промяна от миналата година според фактурите (25%); част без данни отпада.", "През зимата расте с по-късите дни."],
+    en: ["The expected amount for the running cycle.", "Accumulated so far + the days left, weighted: from the expected sun (50%), the pace of the last 14 days (25%) and last year's seasonal change per the invoices (25%); a part without data drops out.", "Grows in winter with shorter days."],
+  },
   "Реална сметка за ток": {
     bg: ["Колко струва купеният от мрежата ток.", "Внос × цената на тарифата с ДДС; където има фактура, по електромера.", ""],
     en: ["What the electricity bought from the grid cost.", "Import × the tariff price incl. VAT; where an invoice exists, from the utility meter.", ""],

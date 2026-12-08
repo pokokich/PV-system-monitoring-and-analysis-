@@ -26,6 +26,7 @@ PVGIS_URL = "https://re.jrc.ec.europa.eu/api/v5_3/PVcalc"
 ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive"
 FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
 ARCHIVE_LAG_DAYS = 3        # the archive (reanalysis) lags a few days; the rest comes from the forecast API
+FORECAST_DAYS = 16          # days ahead: the billing forecast uses the expected sun of the running cycle
 WEATHER_EVERY_S = 3600
 CHUNK_DAYS = 92
 REQUEST_PAUSE_S = 2
@@ -182,7 +183,7 @@ def fetch_weather(conn: sqlite3.Connection, tz: ZoneInfo, first: date, force: bo
             conn.commit()
             d = end + timedelta(days=1)
         for array_id, params in _weather_requests(conn):
-            data = _get_json(FORECAST_URL, dict(params, past_days=ARCHIVE_LAG_DAYS + 2, forecast_days=1, timezone="GMT"))
+            data = _get_json(FORECAST_URL, dict(params, past_days=ARCHIVE_LAG_DAYS + 2, forecast_days=FORECAST_DAYS, timezone="GMT"))
             n += _store_weather(conn, tz, data, array_id, "forecast")
     except RuntimeError as exc:
         log_ingest(conn, "external", "open-meteo", "error", error=str(exc)[:500])

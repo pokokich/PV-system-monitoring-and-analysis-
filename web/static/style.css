@@ -298,7 +298,7 @@ table.data th:first-child, table.data td:first-child { text-align: left; }
 table.data th { color: var(--text-secondary); font-weight: 600; font-size: 12px; position: sticky; top: 0; background: var(--surface); z-index: 1; }
 table.data td { font-variant-numeric: tabular-nums; }
 table.data tbody tr:hover td { background: var(--surface-2); }
-table.data td.muted { color: var(--text-muted); }
+table.data td.muted, table.data span.muted { color: var(--text-muted); }
 table.compare td.code, table.goals-list td.code { color: var(--text-muted); text-align: left; width: 48px; font-size: 12px; }
 table.compare td:nth-child(2), table.compare th:nth-child(2) { text-align: left; }
 .pos { color: var(--good-text); }

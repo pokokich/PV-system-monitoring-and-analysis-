@@ -151,6 +151,9 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(len(p["rows"]), 288)
         self.assertEqual(p["rows"][0][0], (DAY0 + 3 * 3600) * 1000)  # Sofia wall time, UTC+3 in October
         self.assertEqual(self.client.get("/api/payback").status_code, 200)
+        b = self.client.get("/api/billing").json()
+        self.assertEqual(b["running"]["from"], "2026-10-19")   # no invoices: the cycle starts with the data
+        self.assertEqual(b["running"]["accumulated_ccy"], round(DAY_PRICE * 0 + NIGHT_PRICE * 1, 2))
         g = self.client.get("/api/goals").json()
         self.assertEqual({x["kpi_id"] for x in g["goals"]}, {"F04", "U02", "U03", "P04", "B04"})
         self.assertEqual([x["name"] for x in g["scenarios"]], ["conservative", "base", "optimistic"])

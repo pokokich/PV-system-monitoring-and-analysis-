@@ -553,6 +553,26 @@ const PV = (() => {
     return res;
   };
 
+  // ------------------------------------------------------------ billing cycle
+  // Tiles for the next bill and the running billing cycle (/api/billing), on the Overview and Economics pages.
+  const dm = (iso) => (iso ? `${iso.slice(8, 10)}.${iso.slice(5, 7)}` : "–");
+  const kwhSplit = (d, n) => (n ? `${num(d, 0)} / ${num(n, 0)} kWh ден / нощ` : `${num(d, 0)} kWh`);
+  function billingTiles(container, b) {
+    const ccy = document.documentElement.dataset.ccy || "€";
+    const items = [];
+    const nx = b.next, cur = b.running;
+    if (nx) items.push({ code: "G01", label: "Очаквана сметка", value: num(nx.estimate_cal_ccy, 2), unit: ccy,
+      sub: `цикъл ${dm(nx.from)} – ${dm(nx.to)}, приключил; фактурата идва около ${dm(nx.expected_issue)}; ${kwhSplit(nx.deye_kwh_day, nx.deye_kwh_night)}` });
+    if (cur) {
+      items.push({ code: "G01", label: "Текущ цикъл: натрупано досега", value: num(cur.accumulated_cal_ccy, 2), unit: ccy,
+        sub: `${dm(cur.from)} – ${dm(cur.to)}, ден ${cur.days_elapsed} от ${cur.days}; ${kwhSplit(cur.deye_kwh_day, cur.deye_kwh_night)}` });
+      items.push({ code: "G01", label: "Текущ цикъл: прогноза до отчета", value: num(cur.estimate_cal_ccy, 2), unit: ccy,
+        sub: `отчет ${dm(cur.to)}, фактура около ${dm(cur.expected_issue)}; по очакваното слънце, темпото от последните 14 дни и сезонната промяна от миналата година` });
+    }
+    if (!items.length) { const el = document.getElementById(container); if (el) el.innerHTML = '<p class="empty">Няма данни за цикъла.</p>'; return; }
+    tiles(container, items);
+  }
+
   document.addEventListener("DOMContentLoaded", () => {
     enter();
     initTheme(); initLang(); initMenu(); initToc(); live(); updateCheck();
@@ -561,5 +581,5 @@ const PV = (() => {
 
   return { locale: LOCALE, tz: document.documentElement.dataset.tz || undefined, t: (s) => (typeof I18N !== "undefined" ? I18N.t(s) : s), live, countUp, motion, ecg, ring, css, tokens, num, compact, fmtDate, hhmm, esc, label, state, initFilters, api, range, tiles, chart,
     base, valueAxis, catAxis, timeAxis, tooltip, legend, barLegend, line, bar, stackBar, setLoading, empty, registry,
-    addDays, first: () => first, last: () => last };
+    addDays, billingTiles, first: () => first, last: () => last };
 })();
