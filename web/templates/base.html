@@ -67,6 +67,8 @@
       <div class="live" data-live><span class="dot"></span><span class="live-text"></span></div>
     </header>
     <main id="main" tabindex="-1">
+      {% if demo_active %}<div class="demo-banner" role="status"><b>Демо режим:</b> <span>примерна система с измислени данни, не твоята.</span>
+        <button class="btn" type="button" id="demo-exit">Излез от демото</button></div>{% endif %}
       {% block filters %}
       <div class="filters" id="filters">
         <div class="presets" role="group" aria-label="Период">

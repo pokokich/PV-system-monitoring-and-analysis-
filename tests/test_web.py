@@ -358,6 +358,32 @@ class DashboardTests(unittest.TestCase):
                "base_url": "https://evil.example.com/v1.0"}
         self.assertEqual(self.client.post("/api/setup/deye", json=bad).status_code, 400)
 
+    def test_setup_wizard_has_seven_steps_and_goal_defs(self):
+        html = self.client.get("/setup").text
+        for n in range(1, 8):
+            self.assertIn(f'data-step="{n}"', html)
+        self.assertIn('id="demo-start"', html)
+        defs = self.client.get("/api/goals?history=false").json()["defs"]
+        self.assertTrue(defs and all("target" in g and "kpi_id" in g for g in defs))
+
+    def test_demo_mode_switches_database_and_back(self):
+        from web import demo
+        real = self.data.DB_PATH
+        demo_db = Path(self.tmp.name) / "demo" / "pv.sqlite"
+        try:
+            self.assertFalse(self.client.get("/api/demo").json()["active"])
+            self.assertTrue(self.client.post("/api/demo/start").json()["active"])
+            self.assertTrue(demo_db.exists())
+            self.assertEqual(Path(self.data.DB_PATH).resolve(), demo_db.resolve())
+            self.assertIn("demo-banner", self.client.get("/").text)
+            self.assertEqual(self.client.get("/api/app-settings").json()["settings"]["currency"], "EUR")
+            self.assertTrue(self.client.post("/api/demo/start").json()["active"])  # twice: still returns to the real one
+        finally:
+            self.assertFalse(self.client.post("/api/demo/stop").json()["active"])
+        self.assertEqual(self.data.DB_PATH, real)
+        self.assertFalse(demo.active())
+        self.assertNotIn("demo-banner", self.client.get("/").text)
+
     def test_write_connection_only_touches_goal_tables(self):
         from web import settings
         conn = settings.connect_rw()

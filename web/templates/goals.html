@@ -363,10 +363,10 @@ async function renderBench() {
   } else PV.empty("c-prh", "Още няма облъчване от Open-Meteo");
   const pr = G.calibration.pr || {};
   document.getElementById("method").innerHTML = `
-    <b>PVGIS (P04).</b> Месечно производство за всеки масив от PVGIS 5.3 (база ${PV.esc((G.pvgis[0] || {}).radiation_db || "–")}) за координатите на станцията,
-    с наклон и азимут от таблицата с масивите и системните загуби от параметъра pvgis_loss_pct: ${[...new Map(G.pvgis.map((p) => [p.name, p])).values()].map((p) => `${PV.esc(p.name)} ${PV.num(p.tilt_deg, 0)}°, азимут ${PV.num((p.aspect_deg ?? 0) + 180, 0)}°`).join("; ") || "няма масиви с ориентация"}.
-    Годишно: ${Object.entries(G.pvgis.reduce((a, p) => { a[p.name] = (a[p.name] || 0) + p.kwh_per_kwp; return a; }, {})).map(([n, v]) => `${PV.esc(n)} ${PV.num(v, 0)} kWh/kWp`).join(", ")}.
-    PVGIS отчита релефа, но не и сградите и дърветата, затова местната сянка е в разликата.
+    <b>PVGIS (P04).</b> <span>Месечно производство за всеки масив от PVGIS 5.3 за координатите на станцията, с наклон и азимут от таблицата с масивите и системните загуби от параметъра pvgis_loss_pct.</span>
+    <span>Масиви (наклон / азимут):</span> ${[...new Map(G.pvgis.map((p) => [p.name, p])).values()].map((p) => `${PV.esc(p.name)} ${PV.num(p.tilt_deg, 0)}° / ${PV.num((p.aspect_deg ?? 0) + 180, 0)}°`).join("; ") || "<span>няма масиви с ориентация</span>"}.
+    <span>Годишно:</span> ${Object.entries(G.pvgis.reduce((a, p) => { a[p.name] = (a[p.name] || 0) + p.kwh_per_kwp; return a; }, {})).map(([n, v]) => `${PV.esc(n)} ${PV.num(v, 0)} kWh/kWp`).join(", ") || "–"}.
+    <span>PVGIS отчита релефа, но не и сградите и дърветата, затова местната сянка е в разликата.</span>
     <br><br><b>Облъчване (C02, P03).</b> Почасово от Open-Meteo (архив и прогнозен API за последните дни): хоризонтално и в равнината на всеки масив.
     Калибриран PR в часове без пълна батерия: ${Object.entries(pr).map(([n, v]) => `${PV.esc(n)} ${PV.num(v * 100, 0)}%`).join(", ") || "–"}.
     <br><br><b>Пропусната енергия (U06), оценка.</b> В 5-минутните интервали, в които SOC е поне 98% в началото и в края, инверторът при нулев износ

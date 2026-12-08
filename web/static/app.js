@@ -475,6 +475,11 @@ const PV = (() => {
   }
 
   // a newer release on GitHub: one line in the side menu (the server asks GitHub at most every 12 h)
+  function initDemo() {
+    const b = document.getElementById("demo-exit");
+    if (b) b.onclick = async () => { await fetch("/api/demo/stop", { method: "POST" }); location.href = "/setup#step-2"; };
+  }
+
   async function updateCheck() {
     const el = document.querySelector("[data-update]");
     if (!el) return;
@@ -575,7 +580,7 @@ const PV = (() => {
 
   document.addEventListener("DOMContentLoaded", () => {
     enter();
-    initTheme(); initLang(); initMenu(); initToc(); live(); updateCheck();
+    initTheme(); initLang(); initMenu(); initToc(); live(); updateCheck(); initDemo();
     setInterval(live, 60000);
   });
 
