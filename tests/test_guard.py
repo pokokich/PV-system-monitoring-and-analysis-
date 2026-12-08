@@ -87,6 +87,19 @@ class GuardTests(unittest.TestCase):
     def codes(self):
         return {p["code"] for p in guard.assess(self.g.conn)}
 
+    def test_inverter_alarm(self):
+        self.frame(time.time() - 60)
+        self.assertTrue(self.g.do_backup())
+        db = self.g.conn
+        db.execute("INSERT INTO alert (ts_start, ts_end, device_sn, code, message) VALUES (?, ?, 'INV', 'F56', 'BAT1_VoltLow_Fault')",
+                   (int(time.time()) - 10 * 86400, int(time.time()) - 10 * 86400 + 300))
+        self.assertEqual(self.codes(), set())   # old and ended: only on the Health page
+        db.execute("INSERT INTO alert (ts_start, ts_end, device_sn, code, message) VALUES (?, NULL, 'INV', 'F30', 'X')",
+                   (int(time.time()) - 600,))
+        p = [p for p in guard.assess(db) if p["code"] == "inverter_alarm"][0]
+        self.assertEqual(p["level"], "bad")
+        self.assertIn("F30", p["text"])
+
     def test_stale_data_and_backup(self):
         self.frame(time.time() - 3 * 3600)
         self.assertEqual(self.codes(), {"data_stale", "backup_missing"})

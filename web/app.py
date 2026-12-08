@@ -22,7 +22,7 @@ from pydantic import BaseModel, Field
 from collector import appconf, db, guard
 from collector.version import __version__
 
-from . import admin, analysis, data, goals, health, kpi, llm, security, settings, setup, updates
+from . import admin, alarms, analysis, data, goals, health, kpi, llm, security, settings, setup, updates
 from .data import TZ, day_bounds
 
 HERE = Path(__file__).resolve().parent
@@ -774,6 +774,16 @@ def api_health(detail: bool = True):
                          "temp_inv_max": m.days[d]["temp_inv_max"], "h_full": rounded(m.days[d]["h_full"]),
                          "h_low": rounded(m.days[d]["h_low"])} for d in m.order]
     return out
+
+
+@app.get("/api/alarms")
+def api_alarms():
+    """Inverter alarms grouped by code, with the explanation and what the data showed at each one (web/alarms.py)."""
+    conn = data.connect()
+    try:
+        return alarms.build(conn, TZ, datetime.now(TZ).timestamp())
+    finally:
+        conn.close()
 
 
 # ---------------------------------------------------------------- analysis (the owner's own LLM)

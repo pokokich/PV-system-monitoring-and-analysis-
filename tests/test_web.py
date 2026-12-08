@@ -70,6 +70,36 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(r.status_code, 200)
         return r.json()
 
+    def test_alarms_explained(self):
+        from web import alarms
+        self.assertEqual(alarms.explain("Parallel_Version_Fault")["key"], "PARVER")   # F42 on this model
+        self.assertEqual(alarms.explain("BAT1_VoltLow_Fault")["key"], "F56")
+        self.assertIsNone(alarms.explain("Something_New"))
+        db = sqlite3.connect(self.data.DB_PATH)
+        db.executemany("INSERT INTO alert (ts_start, ts_end, device_sn, code, message, severity) VALUES (?, ?, 'INV', ?, ?, '2')",
+                       [(DAY0 + 6 * 3600 + 60, DAY0 + 6 * 3600 + 400, "F56", "BAT1_VoltLow_Fault"),
+                        (DAY0 + 3 * 3600, None, "F99", "Something_New")])
+        db.commit()
+        db.close()
+        try:
+            r = self.client.get("/api/alarms").json()
+        finally:
+            db = sqlite3.connect(self.data.DB_PATH)
+            db.execute("DELETE FROM alert")
+            db.commit()
+            db.close()
+        self.assertEqual(r["total"], 2)
+        self.assertEqual(r["active"], 1)
+        g = {x["code"]: x for x in r["groups"]}
+        self.assertTrue(g["F56"]["known"] and g["F56"]["causes"] and g["F56"]["checks"] and g["F56"]["actions"])
+        occ = g["F56"]["occurrences"][0]
+        self.assertEqual(occ["context"]["soc"], 60)
+        self.assertEqual(occ["minutes"], 5.7)
+        self.assertIsNotNone(occ["hint"])
+        self.assertFalse(g["F99"]["known"])
+        self.assertIsNone(g["F99"]["occurrences"][0]["end"])
+
+
     def test_energy_and_ratios(self):
         k = self.kpi()
         v = {key: x["value"] for key, x in k["kpis"].items()}

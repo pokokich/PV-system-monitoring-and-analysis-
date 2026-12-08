@@ -189,6 +189,11 @@ class DeyeClient:
     def device_measure_points(self, device_sn: str) -> dict:
         return self._post("/device/measurePoints", {"deviceSn": device_sn})
 
+    def device_alerts(self, device_sn: str, start_ts: int, end_ts: int, page: int = 1, size: int = 100) -> dict:
+        """Inverter alarms that started between two unix timestamps; Deye allows at most 30 days per call."""
+        return self._post("/device/alertList", {"deviceSn": device_sn, "startTimestamp": int(start_ts),
+                                                "endTimestamp": int(end_ts), "page": page, "size": size})
+
     def device_history(self, device_sn: str, granularity: int, start_at: str,
                        end_at: str | None = None, measure_points: list[str] | None = None) -> dict:
         body = {"deviceSn": device_sn, "granularity": granularity, "startAt": start_at}

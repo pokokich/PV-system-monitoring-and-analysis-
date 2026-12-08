@@ -449,6 +449,9 @@ def status(m, h: dict, now_ts: float) -> dict:
     inverter = [
         {"name": "Макс. температура (AC), 7 дни", "value": mx(recent, "temp_inv_max"), "unit": "°C",
          "level": _lvl(mx(recent, "temp_inv_max"), 60, 70), "rule": "за наблюдение от 60 °C, проблем от 70 °C"},
+        {"name": "Аларми на инвертора, последните 30 дни", "value": m.alerts_recent, "unit": "бр.",
+         "level": "bad" if m.alerts_active else _lvl(m.alerts_recent, 1, 10),
+         "rule": "за наблюдение от 1, проблем от 10 или при активна аларма; обяснения по-долу"},
         {"name": "Прекъсвания на мрежата, този месец", "value": cur.get("outages"), "unit": "бр.",
          "level": _lvl(cur.get("outages"), 1, 5), "rule": "всички фази под 50 V"},
         {"name": "Кадри с напрежение над 253 V, този месец", "value": cur.get("overvoltage_frames"), "unit": "бр.",

@@ -392,6 +392,15 @@ table.goals-list td:nth-child(2), table.goals-list th:nth-child(2), table.goals-
 /* ------------------------------------------------------------ health */
 .health-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 16px; margin-bottom: 16px; }
 .health-grid .card { margin-bottom: 0; }
+.alarm { border-top: 1px solid var(--border); padding: 10px 0; }
+.alarm summary { cursor: pointer; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.alarm-code { font-family: ui-monospace, monospace; font-weight: 600; }
+.alarm h3 { font-size: 14px; margin: 12px 0 4px; }
+.alarm ul { margin: 0; padding-left: 18px; }
+.alarm-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 8px 20px; }
+.alarm-occ li { margin-bottom: 6px; }
+.alarm-occ .sub, .alarm-occ .hint { display: block; }
+.alarm-occ .hint { color: var(--text-secondary); font-style: italic; }
 .checks { list-style: none; padding: 0; margin: 8px 0 0; display: flex; flex-direction: column; gap: 8px; }
 .checks li { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: baseline; }
 .checks .v { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }

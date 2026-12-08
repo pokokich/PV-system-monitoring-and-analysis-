@@ -99,6 +99,14 @@ class StorageTests(unittest.TestCase):
         self.assertEqual(self.db.execute(
             "SELECT count(*) FROM event_log WHERE kind = 'setting_change'").fetchone()[0], 1)
 
+    def test_alerts_upsert(self):
+        a = {"alertId": "1", "alertName": "F56\xa0BAT1_VoltLow_Fault", "level": 2, "alertStartTime": DAY0, "alertEndTime": None}
+        self.assertEqual(store.upsert_alerts(self.db, "INV", [a]), 1)
+        self.assertEqual(store.upsert_alerts(self.db, "INV", [a]), 0)
+        self.assertEqual(store.upsert_alerts(self.db, "INV", [dict(a, alertEndTime=DAY0 + 340)]), 0)  # ended later
+        row = self.db.execute("SELECT code, message, severity, ts_end FROM alert").fetchone()
+        self.assertEqual(tuple(row), ("F56", "BAT1_VoltLow_Fault", "2", DAY0 + 340))
+
 
 if __name__ == "__main__":
     unittest.main()

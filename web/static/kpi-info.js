@@ -57,8 +57,8 @@ window.KPI_INFO = {
     en: ["Share of the time with data from the inverter. A low value means a lost connection, not necessarily a stopped inverter.", "Time covered by 5-minute frames / the whole period.", "Close to 100%."],
   },
   "Аларми на инвертора": {
-    bg: ["Брой аларми на инвертора.", "Колекторът още не чете алармите от Deye, затова е 0.", ""],
-    en: ["Number of inverter alarms.", "The collector does not read alarms from Deye yet, so this is 0.", ""],
+    bg: ["Брой аларми на инвертора от началото.", "Колекторът ги чете от Deye (/device/alertList) веднъж на час.", "Обяснение, причини и какво да се провери за всяка – в „Здраве“."],
+    en: ["Number of inverter alarms since the start.", "The collector reads them from Deye (/device/alertList) once an hour.", "Explanation, causes and what to check for each one are on the Health page."],
   },
 
   // ------------------------------------------------------------ Батерия

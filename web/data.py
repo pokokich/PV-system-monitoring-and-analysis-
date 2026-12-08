@@ -87,6 +87,8 @@ class Model:
     last_station_ts: int | None = None
     last_device_ts: int | None = None
     alerts: int = 0
+    alerts_recent: int = 0      # started in the last 30 days
+    alerts_active: int = 0      # no end time yet
     settings: dict = field(default_factory=dict)          # app_setting: currency, site name...
     site: tuple[float, float] | None = None                 # latitude, longitude (params site_lat / site_lon)
     bench: dict = field(default_factory=dict)
@@ -320,6 +322,9 @@ def build(conn: sqlite3.Connection) -> Model:
     row = conn.execute("SELECT MAX(ts) FROM device_frame").fetchone()
     m.last_device_ts = row[0] if row else None
     m.alerts = conn.execute("SELECT COUNT(*) FROM alert").fetchone()[0]
+    m.alerts_recent, m.alerts_active = conn.execute(
+        "SELECT coalesce(sum(ts_start >= ?), 0), coalesce(sum(ts_end IS NULL), 0) FROM alert",
+        (time.time() - 30 * 86400,)).fetchone()
 
     # Grid import by the utility meter (invoices): authoritative for money
     readings = [dict(r) for r in conn.execute(
