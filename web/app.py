@@ -69,6 +69,11 @@ async def currency_symbol(request: Request, call_next):
     headers = {k: v for k, v in resp.headers.items() if k.lower() != "content-length"}
     return Response(body, status_code=resp.status_code, headers=headers, media_type=resp.media_type)
 templates = Jinja2Templates(directory=HERE / "templates")
+# Static files carry a version of their content in the URL, so browsers (phones above all) load the new
+# scripts after an update instead of a cached copy that lacks newer functions
+import hashlib  # noqa: E402
+ASSET_V = hashlib.sha1(b"".join(f.read_bytes() for f in sorted((HERE / "static").glob("*.*")))).hexdigest()[:10]
+templates.env.globals["asset_v"] = ASSET_V
 
 PAGES = [
     ("overview", "/", "Обзор"),
