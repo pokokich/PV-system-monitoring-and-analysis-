@@ -111,7 +111,9 @@ def build(path: str | Path, today: date | None = None) -> Path:
     rnd = random.Random(42)
     soc = 50.0
     items = []
-    end_ts = int(datetime.combine(today, datetime.min.time(), tz).timestamp()) + int(datetime.now(tz).hour * 3600)
+    now = datetime.now(tz)
+    day_end = int(datetime.combine(today, datetime.min.time(), tz).timestamp()) + 86400
+    end_ts = min(int(now.timestamp()) // 300 * 300 + 300, day_end) if today == now.date() else day_end  # up to the last 5 minutes
     inv_from = end_ts - INVERTER_DAYS * 86400
     cloud = 1.0
     for ts in range(start_ts, end_ts, 300):

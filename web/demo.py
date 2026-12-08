@@ -15,7 +15,7 @@ from . import data
 router = APIRouter()
 
 _real: str | None = None  # the owner's database while the demo is shown
-REBUILD_AFTER_S = 86400  # a day-old demo is rebuilt, so its "today" stays today
+REBUILD_AFTER_S = 3600  # an hour-old demo is rebuilt on start, so it looks live (about 3 s)
 
 
 def demo_path() -> Path:
