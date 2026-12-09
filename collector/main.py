@@ -41,6 +41,8 @@ HISTORY_POINT_BATCHES = [
 DEVICE_HISTORY_DAYS = 92          # Deye answers empty lists further back
 STATION_WINDOW_DAYS = 30          # /station/history/power window per call during backfill
 LOGGER_STEP_S = 300
+ALERT_WINDOW_S = 30 * 86400 - 60  # /device/alertList allows at most 30 days per call
+ALERT_EVERY_S = 3600              # inverter alarms are read once an hour (~720 calls a month)
 MERGE_WINDOW_S = 90               # history point within this of a stored frame = same frame
 
 
@@ -63,7 +65,7 @@ class Collector:
                 DeyeClient(cfg)._get_token()
             except DeyeApiError:
                 log.warning("login with DEYE_PASSWORD failed, trying DEYE_PASSWORD_ALT")
-                cfg.password = alt
+                cfg.password_sha256 = secrets.sha256(alt)
         return cfg
 
     # ------------------------------------------------------------ helpers
@@ -200,6 +202,49 @@ class Collector:
                 log.info("settings %s changed", kind)
         self.db.commit()
 
+    def fetch_alerts(self, start_ts: int, end_ts: int, job: str) -> int:
+        """Inverter alarms that started in [start_ts, end_ts], in 30-day windows. Returns the number of new ones."""
+        new = 0
+        cursor = start_ts
+        while cursor < end_ts:
+            end = min(end_ts, cursor + ALERT_WINDOW_S)
+            page = 1
+            while True:
+                req = {"deviceSn": self.inverter_sn, "startTimestamp": cursor, "endTimestamp": end, "page": page, "size": 100}
+                resp = self.call(job, "/device/alertList", req, lambda: self.client.device_alerts(
+                    self.inverter_sn, cursor, end, page, 100))
+                items = resp.get("alertList") or []
+                new += store.upsert_alerts(self.db, self.inverter_sn, items)
+                if len(items) < 100 or page * 100 >= int(resp.get("total") or 0):
+                    break
+                page += 1
+            self.db.commit()
+            cursor = end
+        return new
+
+    def alerts_job(self) -> None:
+        """Hourly: alarms of the last 3 days (an open alarm gets its end time later); the whole history once."""
+        if not self.inverter_sn:
+            return
+        now = int(time.time())
+        last = get_state(self.db, "alerts_checked_ts")
+        if last and now - float(last) < ALERT_EVERY_S:
+            return
+        try:
+            if get_state(self.db, "alerts_backfill_done"):
+                new = self.fetch_alerts(now - 3 * 86400, now, "alerts")
+            else:
+                start = int(datetime.combine(self.start_date(), datetime.min.time(), self.tz).timestamp())
+                new = self.fetch_alerts(start, now, "backfill")
+                set_state(self.db, "alerts_backfill_done", str(now))
+        except DeyeApiError as exc:
+            log.warning("inverter alarms not readable: %s", exc)
+            new = 0
+        set_state(self.db, "alerts_checked_ts", str(now))
+        self.db.commit()
+        if new:
+            log.info("%d new inverter alarm(s)", new)
+
     def poll_latest(self) -> int | None:
         req = {"deviceList": [self.inverter_sn]}
         resp = self.call("poll", "/device/latest", req, lambda: self.client.device_latest([self.inverter_sn]))
@@ -274,6 +319,7 @@ class Collector:
         now = int(time.time())
         start = (last - 3600) if last else now - 86400
         self.fetch_station_frames(start, now, "poll")
+        self.alerts_job()
         self.daily_job()
         self.external_job()
 

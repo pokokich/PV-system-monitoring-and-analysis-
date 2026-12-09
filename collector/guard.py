@@ -76,6 +76,15 @@ def assess(conn: sqlite3.Connection, now: float | None = None, db_path: str | No
         out.append({"code": "deye_errors", "level": "bad",
                     "text": f"Deye връща само грешки през последния час ({row[0]}): {(err or '')[:120]}"})
 
+    rows = conn.execute("SELECT code, message, ts_end FROM alert WHERE ts_start > ? OR ts_end IS NULL ORDER BY ts_start DESC",
+                        (now - 86400,)).fetchall()
+    if rows:
+        active = [r for r in rows if r[2] is None]
+        names = ", ".join(dict.fromkeys(f"{r[0]} {r[1] or ''}".strip() for r in rows))
+        out.append({"code": "inverter_alarm", "level": "bad" if active else "warn",
+                    "text": (f"Активна аларма на инвертора: {names}" if active
+                             else f"Аларма на инвертора през последните 24 ч: {names}") + " (обяснение в „Здраве“)"})
+
     b_err = _state(conn, "backup_last_error")
     b_ts = _state(conn, "backup_last_ts")
     max_age = env_num("BACKUP_MAX_AGE_HOURS", 30) * 3600

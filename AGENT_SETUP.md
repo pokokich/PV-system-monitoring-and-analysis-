@@ -85,18 +85,23 @@ cp .env.example .env
 
 Open `http://<host>:<port>/setup` (the owner can do the typing of secrets there, which keeps them out of the chat):
 
-1. **Deye Cloud access** → *Check and save*. Success lists the station(s). Then within a minute
-   `docker compose logs collector` (or `pvmon.log`) shows the backfill starting.
-2. **General**: name, currency, time zone, language, night tariff hours. Location comes from Deye if it is set there.
-3. **Settings** page: add the PV arrays per MPPT input (panels, Wp, tilt, azimuth), the battery (modules, kWh per
-   module, minimum SOC), the electricity prices (with their start date and whether VAT is included), the feed-in price if
-   any, and the investment (CAPEX). Use dated records; when the system was expanded, add one record per period.
-4. **AI analysis** (optional): provider, model, address, key. For a CLI tool, set `LLM_PROVIDER=cli` and
+The page is a wizard in seven steps (each can be skipped and changed later):
+
+1. **Language and currency**: language, currency, time zone, system name.
+2. **Deye Cloud access** → *Check and save*. Success lists the station(s). Then within a minute
+   `docker compose logs collector` (or `pvmon.log`) shows the backfill starting. Only the SHA-256 of the password is stored.
+3. **Installation**: location (from Deye if set there), the PV arrays per MPPT input (panels, Wp, tilt, orientation) and
+   the battery (modules, kWh per module, minimum SOC).
+4. **Costs**: the investment (CAPEX), one total or each part with its date.
+5. **Tariff and invoices**: night tariff hours, prices (with or without VAT), VAT rate, feed-in price if any, meter
+   reading day. When the system was expanded or prices changed, add dated records in *Settings*, one per period.
+6. **Goals**: keep or change the suggested targets.
+7. **AI analysis** (optional): provider, model, address, key. For a CLI tool, set `LLM_PROVIDER=cli` and
    `LLM_CLI_COMMAND` in `.env` (the web page cannot set commands) and restart.
    For `claude -p`, make sure Claude Code is signed in (`claude`, then `/login`). If the Analysis page still reports
    *Not logged in*, have the owner run `claude setup-token` and add `CLAUDE_CODE_OAUTH_TOKEN=<token>` to the same
    `.env` themselves (it is a secret: do not ask for it in the chat), then restart.
-5. Press *Done*.
+   Then press *Done, go to the dashboard*.
 
 ### Step 4: verify and hand over
 

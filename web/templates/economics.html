@@ -13,6 +13,16 @@
 </div>
 
 <div class="tiles" id="tiles-ltd"></div>
+
+<h2 class="section" id="billing">Цикли на фактуриране</h2>
+<div class="card">
+  <div class="card-head"><h2>Следваща сметка за ток</h2><span class="code">G01</span></div>
+  <p class="subtitle" id="billing-sub">Цикълът е от отчет до отчет на електромера</p>
+  <div class="tiles" id="billing-tiles"></div>
+  <div class="table-wrap" style="max-height:none"><table class="data" id="billing-table"></table></div>
+  <div class="note" id="billing-method"></div>
+  <p class="note" id="billing-note"></p>
+</div>
 <h2 class="section">За избрания период</h2>
 <div class="tiles" id="tiles"></div>
 
@@ -110,8 +120,47 @@ async function renderStatic() {
     по сценарий (${SC.map((x) => `${x.label.toLowerCase()} ${PV.num(x.price_escalation_pct ?? 0, 0)}% / ${PV.num(x.degradation_pct ?? 0, 1)}%`).join(", ")}; виж страница Цели).`;
 }
 
+async function renderBilling() {
+  const b = await PV.api("billing");
+  PV.billingTiles("billing-tiles", b);
+  const CCY = "{{ ccy }}";
+  document.getElementById("billing-sub").textContent = b.reading_day
+    ? `Електромерът се отчита около ${b.reading_day}-то число; цикълът е от отчет до отчет. Най-новите първо.`
+    : "Без фактури и без зададен ден на отчитане цикълът е календарен месец. Най-новите първо.";
+  const pct = (v) => (v == null ? "–" : `${v > 0 ? "+" : ""}${PV.num(v, 0)}%`);
+  const kwh = (d, n) => `${PV.num(d, 0)} / ${PV.num(n, 0)}`;
+  const status = { running: "текущ", awaiting_invoice: "чака фактура" };
+  const rows = [...b.projected].reverse().map((c) => `<tr><td>${PV.fmtDate(c.from)} – ${PV.fmtDate(c.to)}</td><td>${c.days}</td>` +
+      `<td>${kwh(c.deye_kwh_day, c.deye_kwh_night)} <span class="muted">Deye</span></td><td><i>${status[c.status]}</i></td>` +
+      `<td>${PV.num(c.estimate_cal_ccy, 2)}${c.status === "running" ? ` <span class="muted">(досега ${PV.num(c.accumulated_cal_ccy, 2)})</span>` : ""}</td><td>–</td></tr>`)
+    .concat(b.cycles.filter((c) => c.estimate_ccy != null).reverse().map((c) => `<tr><td>${PV.fmtDate(c.from)} – ${PV.fmtDate(c.to)}</td><td>${c.days}</td>` +
+      `<td>${kwh(c.meter_kwh_day, c.meter_kwh_night)} <span class="muted">електромер</span></td><td>${PV.num(c.invoice_ccy, 2)}</td>` +
+      `<td>${PV.num(c.estimate_ccy, 2)}</td><td>${pct(c.deviation_pct)}</td></tr>`));
+  document.getElementById("billing-table").innerHTML =
+    `<thead><tr><th>Цикъл</th><th>Дни</th><th>kWh ден / нощ</th><th>Фактура, ${CCY}</th><th>Прогноза, ${CCY}</th><th>Прогноза спрямо фактурата</th></tr></thead><tbody>${rows.join("")}</tbody>`;
+  const f = b.calibration.factor;
+  const M = b.running && b.running.method;
+  if (M) {
+    const NAMES = { solar: "по очакваното слънце", pace: "по темпото от последните 14 дни", last_year: "по сезонната промяна от миналата година" };
+    const why = {
+      solar: () => `сметката на ден спада с ${PV.num(-M.solar_fit.b_per_kwh * f, 3)} ${CCY} за всеки kWh от панелите (последните ${M.solar_fit.days} дни); очакват се ${PV.num(M.pv_expected_kwh, 0)} kWh до отчета: ${M.pv_days.forecast} дни по прогнозата за времето, ${M.pv_days.pvgis} по PVGIS × ${PV.num(M.pv_ratio_to_pvgis * 100, 0)}% (колкото дават панелите сега спрямо PVGIS)`,
+      pace: () => `${PV.num(M.pace_ccy_per_day * f, 2)} ${CCY} на ден`,
+      last_year: () => `според фактурите от ${M.last_year.year} г. следващите дни харчат ×${PV.num(M.last_year.factor, 2)} спрямо последните 30`,
+    };
+    document.getElementById("billing-method").innerHTML = `<b>Прогноза за текущия цикъл: ${PV.num(b.running.estimate_cal_ccy, 2)} ${CCY}</b><br><span>Среднопретеглено от:</span><ul>` +
+      Object.keys(M.parts).map((k) => `<li><b>${NAMES[k]}: ${PV.num((b.running.accumulated_ccy + M.parts[k]) * f, 2)} ${CCY}</b><br><span>тежест ${PV.num(M.weights[k] * 100, 0)}%; ${PV.esc(why[k]())}</span></li>`).join("") + "</ul>";
+  }
+  document.getElementById("billing-note").innerHTML =
+    `<b>Как се смята.</b> Вносът от мрежата по Deye за всеки час се разделя на дневна и нощна зона (по часовете от Настройки)
+    и се умножава по цената за kWh за тази дата от Настройки, с ДДС. Фиксирани месечни такси не са включени.` +
+    (b.calibration.cycles.length
+      ? ` Прогнозата за текущия и чакащите цикли е умножена по ${PV.num(f, 3)}: електромерът / Deye в kWh за последните ${b.calibration.cycles.length} фактурирани цикъла. За минали цикли „Прогноза“ е без тази корекция, за да се види точността на Deye.`
+      : " С въведени фактури (Настройки → Фактури) прогнозата се коригира по електромера и се сравнява с всяка фактура.") +
+    (b.reading_day ? ` Следващите цикли се продължават до обичайния ден на отчитане (${b.reading_day}-то число); фактурата идва около ${b.issue_lag_days} дни след отчета.` : "");
+}
+
 async function render(state) {
-  if (!staticDone) { staticDone = true; await renderStatic(); }
+  if (!staticDone) { staticDone = true; renderBilling(); await renderStatic(); }
   const [k, s] = await Promise.all([PV.api("kpi", PV.range()), PV.api("series", PV.range())]);
   const K = k.kpis, T = k.totals;
   PV.tiles("tiles", [

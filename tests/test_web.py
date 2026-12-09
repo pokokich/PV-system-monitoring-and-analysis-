@@ -70,6 +70,36 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(r.status_code, 200)
         return r.json()
 
+    def test_alarms_explained(self):
+        from web import alarms
+        self.assertEqual(alarms.explain("Parallel_Version_Fault")["key"], "PARVER")   # F42 on this model
+        self.assertEqual(alarms.explain("BAT1_VoltLow_Fault")["key"], "F56")
+        self.assertIsNone(alarms.explain("Something_New"))
+        db = sqlite3.connect(self.data.DB_PATH)
+        db.executemany("INSERT INTO alert (ts_start, ts_end, device_sn, code, message, severity) VALUES (?, ?, 'INV', ?, ?, '2')",
+                       [(DAY0 + 6 * 3600 + 60, DAY0 + 6 * 3600 + 400, "F56", "BAT1_VoltLow_Fault"),
+                        (DAY0 + 3 * 3600, None, "F99", "Something_New")])
+        db.commit()
+        db.close()
+        try:
+            r = self.client.get("/api/alarms").json()
+        finally:
+            db = sqlite3.connect(self.data.DB_PATH)
+            db.execute("DELETE FROM alert")
+            db.commit()
+            db.close()
+        self.assertEqual(r["total"], 2)
+        self.assertEqual(r["active"], 1)
+        g = {x["code"]: x for x in r["groups"]}
+        self.assertTrue(g["F56"]["known"] and g["F56"]["causes"] and g["F56"]["checks"] and g["F56"]["actions"])
+        occ = g["F56"]["occurrences"][0]
+        self.assertEqual(occ["context"]["soc"], 60)
+        self.assertEqual(occ["minutes"], 5.7)
+        self.assertIsNotNone(occ["hint"])
+        self.assertFalse(g["F99"]["known"])
+        self.assertIsNone(g["F99"]["occurrences"][0]["end"])
+
+
     def test_energy_and_ratios(self):
         k = self.kpi()
         v = {key: x["value"] for key, x in k["kpis"].items()}
@@ -121,6 +151,9 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(len(p["rows"]), 288)
         self.assertEqual(p["rows"][0][0], (DAY0 + 3 * 3600) * 1000)  # Sofia wall time, UTC+3 in October
         self.assertEqual(self.client.get("/api/payback").status_code, 200)
+        b = self.client.get("/api/billing").json()
+        self.assertEqual(b["running"]["from"], "2026-10-19")   # no invoices: the cycle starts with the data
+        self.assertEqual(b["running"]["accumulated_ccy"], round(DAY_PRICE * 0 + NIGHT_PRICE * 1, 2))
         g = self.client.get("/api/goals").json()
         self.assertEqual({x["kpi_id"] for x in g["goals"]}, {"F04", "U02", "U03", "P04", "B04"})
         self.assertEqual([x["name"] for x in g["scenarios"]], ["conservative", "base", "optimistic"])
@@ -324,6 +357,32 @@ class DashboardTests(unittest.TestCase):
         bad = {"email": "a@b.c", "password": "x", "app_id": "1", "app_secret": "2", "region": "custom",
                "base_url": "https://evil.example.com/v1.0"}
         self.assertEqual(self.client.post("/api/setup/deye", json=bad).status_code, 400)
+
+    def test_setup_wizard_has_seven_steps_and_goal_defs(self):
+        html = self.client.get("/setup").text
+        for n in range(1, 8):
+            self.assertIn(f'data-step="{n}"', html)
+        self.assertIn('id="demo-start"', html)
+        defs = self.client.get("/api/goals?history=false").json()["defs"]
+        self.assertTrue(defs and all("target" in g and "kpi_id" in g for g in defs))
+
+    def test_demo_mode_switches_database_and_back(self):
+        from web import demo
+        real = self.data.DB_PATH
+        demo_db = Path(self.tmp.name) / "demo" / "pv.sqlite"
+        try:
+            self.assertFalse(self.client.get("/api/demo").json()["active"])
+            self.assertTrue(self.client.post("/api/demo/start").json()["active"])
+            self.assertTrue(demo_db.exists())
+            self.assertEqual(Path(self.data.DB_PATH).resolve(), demo_db.resolve())
+            self.assertIn("demo-banner", self.client.get("/").text)
+            self.assertEqual(self.client.get("/api/app-settings").json()["settings"]["currency"], "EUR")
+            self.assertTrue(self.client.post("/api/demo/start").json()["active"])  # twice: still returns to the real one
+        finally:
+            self.assertFalse(self.client.post("/api/demo/stop").json()["active"])
+        self.assertEqual(self.data.DB_PATH, real)
+        self.assertFalse(demo.active())
+        self.assertNotIn("demo-banner", self.client.get("/").text)
 
     def test_write_connection_only_touches_goal_tables(self):
         from web import settings

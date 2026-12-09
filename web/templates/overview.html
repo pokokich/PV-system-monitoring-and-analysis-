@@ -30,6 +30,12 @@
   <div class="meter"><span id="hero-meter" style="width:0"></span></div>
 </div>
 
+<div class="card" id="billing-card">
+  <div class="card-head"><h2>Сметка за ток по цикъла на фактуриране</h2><a class="more" href="/economics#billing">всички цикли и точност</a></div>
+  <p class="subtitle">Прогноза по вноса от мрежата (Deye) и цените от Настройки, с ДДС; с въведени фактури се коригира по електромера. Цикълът е от отчет до отчет (без фактури: календарен месец).</p>
+  <div class="tiles" id="billing-tiles"></div>
+</div>
+
 <div class="card">
   <div class="card-head"><h2>Здраве на системата</h2><a class="more" href="/health">натоварване, температури и прогноза</a></div>
   <div class="health-strip" id="health-strip"></div>
@@ -132,6 +138,10 @@ async function renderHealth() {
     `<div class="sub">целият пакет ${PV.num(s.cycles.capacity_kwh, 2)} kWh; ${PV.num(s.cycles.total / s.cycles.rated * 100, 1)}% от ${PV.num(s.cycles.rated, 0)} по каталог; ~${PV.num(s.cycles.per_year, 0)} на година</div></div>`;
 }
 
+async function renderBilling() {
+  PV.billingTiles("billing-tiles", await PV.api("billing"));
+}
+
 async function renderGoals() {
   const g = await PV.api("goals", { history: false });
   const tbl = document.getElementById("goals-list");
@@ -221,6 +231,7 @@ async function render(state) {
 document.addEventListener("DOMContentLoaded", () => {
   renderNow();
   setInterval(renderNow, 60000);
+  renderBilling();
   renderGoals();
   renderHealth();
   PV.initFilters(async (s) => { PV.setLoading(true); try { await render(s); } finally { PV.setLoading(false); } });

@@ -425,7 +425,12 @@ def manual_invoice(body: dict) -> dict:
     x["invoice_no"] = x["invoice_no"] or f"ръчно-{x['period_from']}"
     x["issued"] = x["issued"] or x["period_to"]
     if x["tax_base_ccy"] is None:
-        x["tax_base_ccy"] = round(x["total_ccy"] / 1.2, 2)
+        conn = data.connect()
+        try:
+            vat = settings_vat(conn)
+        finally:
+            conn.close()
+        x["tax_base_ccy"] = round(x["total_ccy"] / (1 + vat), 2)
     x["vat_ccy"] = round(x["total_ccy"] - x["tax_base_ccy"], 2)
     return x
 

@@ -159,6 +159,33 @@ def store_device_frame(conn: sqlite3.Connection, metrics: MetricCache, device_sn
     return is_new
 
 
+def upsert_alerts(conn: sqlite3.Connection, device_sn: str, items: list[dict]) -> int:
+    """Inverter alarms from /device/alertList; an alarm seen again only gets its end time updated. Returns new ones."""
+    new = 0
+    for a in items:
+        if not a.get("alertStartTime"):
+            continue
+        name = " ".join(str(a.get("alertName") or "").split())   # Deye separates code and name with a no-break space
+        code, _, message = name.partition(" ")
+        if not code:
+            code = str(a.get("protocolName") or a.get("alertCode") or "?")
+        key = (device_sn, int(a["alertStartTime"]), code)
+        raw = json.dumps(a, ensure_ascii=False, sort_keys=True)
+        row = conn.execute("SELECT raw_json FROM alert WHERE device_sn = ? AND ts_start = ? AND code = ?", key).fetchone()
+        if row is None:
+            new += 1
+        elif row[0] == raw:
+            continue
+        conn.execute(
+            "INSERT INTO alert (ts_start, ts_end, device_sn, code, message, severity, raw_json) VALUES (?, ?, ?, ?, ?, ?, ?) "
+            "ON CONFLICT (device_sn, ts_start, code) DO UPDATE SET ts_end = excluded.ts_end, "
+            "message = excluded.message, severity = excluded.severity, raw_json = excluded.raw_json",
+            (key[1], int(a["alertEndTime"]) if a.get("alertEndTime") else None, device_sn, code, message or None,
+             str(a.get("level")) if a.get("level") is not None else None, raw),
+        )
+    return new
+
+
 SETTINGS_TITLES = {"battery": "Настройки на батерията", "system": "Режим на работа", "tou": "Часови зони (TOU)"}
 
 

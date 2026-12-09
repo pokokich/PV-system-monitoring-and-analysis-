@@ -20,8 +20,9 @@ from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
 
 from collector import appconf, db, guard
+from collector.version import __version__
 
-from . import admin, analysis, data, goals, health, kpi, llm, security, settings, setup
+from . import admin, alarms, analysis, billing, demo, data, goals, health, kpi, llm, security, settings, setup, updates
 from .data import TZ, day_bounds
 
 HERE = Path(__file__).resolve().parent
@@ -43,6 +44,8 @@ app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 app.include_router(admin.router)
 app.include_router(security.router)
 app.include_router(setup.router)
+app.include_router(updates.router)
+app.include_router(demo.router)
 app.middleware("http")(security.guard_writes)
 
 
@@ -67,6 +70,11 @@ async def currency_symbol(request: Request, call_next):
     headers = {k: v for k, v in resp.headers.items() if k.lower() != "content-length"}
     return Response(body, status_code=resp.status_code, headers=headers, media_type=resp.media_type)
 templates = Jinja2Templates(directory=HERE / "templates")
+# Static files carry a version of their content in the URL, so browsers (phones above all) load the new
+# scripts after an update instead of a cached copy that lacks newer functions
+import hashlib  # noqa: E402
+ASSET_V = hashlib.sha1(b"".join(f.read_bytes() for f in sorted((HERE / "static").glob("*.*")))).hexdigest()[:10]
+templates.env.globals["asset_v"] = ASSET_V
 
 PAGES = [
     ("overview", "/", "Обзор"),
@@ -131,6 +139,17 @@ def wall_ms(ts: int) -> int:
     return (ts + int(datetime.fromtimestamp(ts, TZ).utcoffset().total_seconds())) * 1000
 
 
+def rnd(x, n=2):
+    """Floats rounded inside nested dicts and lists (API answers)."""
+    if isinstance(x, float):
+        return round(x, n)
+    if isinstance(x, dict):
+        return {k: rnd(v, 3 if k == "factor" else n) for k, v in x.items()}
+    if isinstance(x, list):
+        return [rnd(v, n) for v in x]
+    return x
+
+
 def r(x, n=2):
     return round(x, n) if isinstance(x, float) else x
 
@@ -172,7 +191,7 @@ def site_context(m: data.Model) -> dict:
     changes = [{"day": b["valid_from"], "label": f"{num_bg(b['modules'] * b['kwh_per_module'])} kWh"} for b in batts[1:]]
     ccy_code = (st.get("currency") or "EUR").upper()
     return {"tz_name": data.TZ.key, "site_name": site_name, "brand_line": " · ".join(parts) or "Deye", "ccy": appconf.currency_symbol(ccy_code),
-            "ccy_code": ccy_code, "lang_default": st.get("language") or "",
+            "ccy_code": ccy_code, "lang_default": st.get("language") or "", "app_version": __version__, "demo_active": demo.active(),
             "mppt1": mppt.get(1, "PV1"), "mppt2": mppt.get(2, "PV2"), "has_mppt2": 2 in mppt,
             "batt_desc": batt_desc, "batt_changes": changes,
             "site_lat": m.site[0] if m.site else None, "site_lon": m.site[1] if m.site else None}
@@ -440,6 +459,12 @@ def api_invoices():
             "after_avg_kwh": r(sum(x["day_kwh"] + x["night_kwh"] for x in after) / len(after), 0) if after else None}
 
 
+@app.get("/api/billing")
+def api_billing():
+    """Billing cycles (invoiced and projected) and the estimated amount of the next invoices."""
+    return rnd(billing.compute(data.model()))
+
+
 @app.get("/healthz")
 def healthz():
     """For Docker's healthcheck and the guard: the database opens and has a station frame."""
@@ -593,7 +618,8 @@ def api_goals(history: bool = True):
         "calibration": {"pr": m.bench.get("pr"), "pr_hourly": m.bench.get("pr_hourly"), "weather_days": m.bench.get("weather_days")},
         "kpis": [{"id": k, "name": n, "unit": u, "direction": d} for k, (n, u, d) in goals.GOAL_KPIS.items()],
         "period_types": goals.PERIOD_TYPES, "statuses": goals.STATUS_LABEL,
-    }), params=params)  # params unrounded: the form writes them back
+    }), params=params,  # params unrounded: the form writes them back
+        defs=[g for g in rows if g.get("active", 1)])  # stored goals, also before there is data (setup wizard)
 
 
 def snapshot(evaluated: list[dict], as_of: str) -> None:
@@ -772,6 +798,16 @@ def api_health(detail: bool = True):
                          "temp_inv_max": m.days[d]["temp_inv_max"], "h_full": rounded(m.days[d]["h_full"]),
                          "h_low": rounded(m.days[d]["h_low"])} for d in m.order]
     return out
+
+
+@app.get("/api/alarms")
+def api_alarms():
+    """Inverter alarms grouped by code, with the explanation and what the data showed at each one (web/alarms.py)."""
+    conn = data.connect()
+    try:
+        return alarms.build(conn, TZ, datetime.now(TZ).timestamp())
+    finally:
+        conn.close()
 
 
 # ---------------------------------------------------------------- analysis (the owner's own LLM)

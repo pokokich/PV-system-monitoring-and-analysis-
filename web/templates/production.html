@@ -132,7 +132,7 @@ async function render(state) {
     { code: "P02", label: "PV2, специфичен добив", value: PV.num(K.P02c.value, 1), unit: "kWh/kWp", sub: `${PV.num(T.pv2, 0)} kWh за ${T.string_days} дни с данни` },
     { code: "I04", label: "Инвертор, макс. температура", value: PV.num(K.I04.value, 1), unit: "°C", sub: `средно ${PV.num(K.I04a.value, 1)} °C` },
     { code: "I06", label: "Наличност на данните", value: PV.num(K.I06.value, 1), unit: "%", title: K.I06.note, sub: "по наличие на кадри" },
-    { code: "I07", label: "Аларми на инвертора", value: PV.num(K.I07.value, 0), unit: "", sub: "колекторът още не чете аларми" },
+    { code: "I07", label: "Аларми на инвертора", value: PV.num(K.I07.value, 0), unit: "", sub: "всички от Deye; обяснения в „Здраве“" },
   ]);
 
   const rows = s.rows, x = rows.map((r) => r.label);

@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}PV Monitor{% endblock %}{% if site_name %} · {{ site_name }}{% endif %}</title>
-  <link rel="stylesheet" href="/static/style.css">
-  <script src="/static/i18n-en.js"></script>
-  <script src="/static/i18n.js"></script>
+  <link rel="stylesheet" href="/static/style.css?v={{ asset_v }}">
+  <script src="/static/i18n-en.js?v={{ asset_v }}"></script>
+  <script src="/static/i18n.js?v={{ asset_v }}"></script>
   <script>
     try { const t = localStorage.getItem("theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
   </script>
@@ -51,10 +51,11 @@
     </nav>
     <div class="side-foot">
       <div class="live" data-live role="status" aria-live="polite"><span class="dot"></span><span class="live-text">данни…</span></div>
+      <a class="sys-alert info" data-update href="https://github.com/pokokich/PV-system-monitoring-and-analysis-/releases/latest" target="_blank" rel="noopener" hidden><svg aria-hidden="true"><use href="#i-sun"/></svg><span><span class="upd-text">Има нова версия</span> <b class="upd-ver"></b></span></a>
       <a class="sys-alert" data-sys href="/quality" hidden><svg aria-hidden="true"><use href="#i-shield"/></svg><span class="sys-text"></span></a>
       <button class="theme-toggle" type="button" id="lang-toggle"><svg aria-hidden="true"><use href="#i-globe"/></svg><span>English</span></button>
       <button class="theme-toggle" type="button" id="theme-toggle"><svg aria-hidden="true"><use href="#i-moon"/></svg><span>Тема</span></button>
-      <a class="source-link" href="https://github.com/pokokich/PV-system-monitoring-and-analysis-" target="_blank" rel="noopener">Изходен код (AGPL-3.0)</a>
+      <a class="source-link" href="https://github.com/pokokich/PV-system-monitoring-and-analysis-" target="_blank" rel="noopener">Изходен код (AGPL-3.0)</a> <span class="app-ver">v{{ app_version }}</span>
     </div>
   </aside>
   <div class="scrim" id="scrim" hidden></div>
@@ -66,6 +67,8 @@
       <div class="live" data-live><span class="dot"></span><span class="live-text"></span></div>
     </header>
     <main id="main" tabindex="-1">
+      {% if demo_active %}<div class="demo-banner" role="status"><b>Демо режим:</b> <span>примерна система с измислени данни, не твоята.</span>
+        <button class="btn" type="button" id="demo-exit">Излез от демото</button></div>{% endif %}
       {% block filters %}
       <div class="filters" id="filters">
         <div class="presets" role="group" aria-label="Период">
@@ -88,9 +91,9 @@
     </main>
   </div>
 </div>
-<script src="/static/echarts.min.js"></script>
-<script src="/static/kpi-info.js"></script>
-<script src="/static/app.js"></script>
+<script src="/static/echarts.min.js?v={{ asset_v }}"></script>
+<script src="/static/kpi-info.js?v={{ asset_v }}"></script>
+<script src="/static/app.js?v={{ asset_v }}"></script>
 <script>{% block script %}{% endblock %}</script>
 </body>
 </html>

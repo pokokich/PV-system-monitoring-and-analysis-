@@ -75,6 +75,13 @@
   <div class="chart" id="c-daily"></div>
 </div>
 
+<h2 class="section">Аларми на инвертора</h2>
+<div class="card">
+  <div class="card-head"><h2>Аларми от Deye</h2><span class="code">I07</span></div>
+  <p class="subtitle" id="alarm-sub">зарежда се…</p>
+  <div id="alarms"></div>
+</div>
+
 <h2 class="section">Модел и методика</h2>
 <div class="card">
   <div class="card-head"><h2>Параметри на модела</h2></div>
@@ -281,8 +288,55 @@ async function load() {
     <br><br><b>Инвертор.</b> Топлинното стареене на кондензаторите се удвоява на всеки 10 °C (правило на Арениус); множителят е средното 2<sup>(T − ${PV.num(P.health_inv_ref_temp_c, 0)})/10</sup>
     за всички часове с данни. Засега има само лято и есен, затова оценката е песимистична.`;
 }
+const W = (v) => v == null ? "–" : `${PV.num(v / 1000, 1)} kW`;
+
+function alarmContext(c) {
+  const parts = [];
+  if (c.soc != null) parts.push(`SOC ${PV.num(c.soc, 0)}%` + (c.soc_min_setting != null ? ` (минимум ${PV.num(c.soc_min_setting, 0)}%)` : ""));
+  if (c.discharge_before_w != null && c.discharge_before_w > 0) parts.push(`разряд преди това ${W(c.discharge_before_w)}`);
+  if (c.load_w != null) parts.push(`товар ${W(c.load_w)}`);
+  if (c.grid_w != null) parts.push(`от мрежата ${W(c.grid_w)}`);
+  if (c.pv_w) parts.push(`панели ${W(c.pv_w)}`);
+  if (c.battery_v != null) parts.push(`батерия ${PV.num(c.battery_v, 1)} V`);
+  if (c.battery_temp_c != null) parts.push(`батерия ${PV.num(c.battery_temp_c, 0)} °C`);
+  if (c.inverter_temp_c != null) parts.push(`инвертор ${PV.num(c.inverter_temp_c, 0)} °C`);
+  const gv = [c.grid_v_l1, c.grid_v_l2, c.grid_v_l3].filter((v) => v != null);
+  if (gv.length) parts.push(`мрежа ${gv.map((v) => PV.num(v, 0)).join(" / ")} V`);
+  if (c.outdoor_c != null) parts.push(`навън ${PV.num(c.outdoor_c, 0)} °C`);
+  return parts.length ? parts.join(" · ") : "няма данни за този момент";
+}
+
+async function loadAlarms() {
+  const A = await PV.api("alarms");
+  document.getElementById("alarm-sub").textContent = A.total
+    ? `${A.total} аларми общо, ${A.recent} през последните ${A.recent_days} дни${A.active ? `, ${A.active} активни` : ""}; ` +
+      `колекторът проверява веднъж на час${A.checked ? ` (последно ${A.checked})` : ""}. Обясненията са съвет; приложението не променя настройки.`
+    : `Няма записани аларми${A.checked ? ` (последна проверка ${A.checked})` : " – колекторът още не е проверил"}.`;
+  const list = (xs) => `<ul>${xs.map((x) => `<li>${PV.esc(x)}</li>`).join("")}</ul>`;
+  document.getElementById("alarms").innerHTML = A.groups.map((g) => {
+    const lvl = g.active ? "bad" : g.recent ? "watch" : "good";
+    const label = g.active ? "активна" : g.recent ? `${g.recent} за ${A.recent_days} дни` : "няма скоро";
+    const deye = Object.entries(g.deye || {}).map(([k, v]) => `<p class="sub">Deye (${PV.esc(k)}): ${PV.esc(v)}</p>`).join("");
+    const occ = g.occurrences.map((o) => `<li><b>${PV.esc(o.start)}</b> · ${o.minutes != null ? `${PV.num(o.minutes, 0)} мин` : "още е активна"}
+        <span class="sub">${PV.esc(alarmContext(o.context))}</span>${o.hint ? `<span class="hint">${PV.esc(o.hint)}</span>` : ""}</li>`).join("");
+    return `<details class="alarm">
+      <summary><span class="alarm-code">${PV.esc(g.code)}</span> <b>${PV.esc(g.title)}</b>
+        <span class="sub">${PV.esc(g.name || "")} · ${g.count}×, последно ${PV.esc(g.occurrences[0].start)}</span>
+        <span style="margin-left:auto">${badge(lvl, label)}</span></summary>
+      <p>${PV.esc(g.meaning)}</p>${g.pattern ? `<p><b>${PV.esc(g.pattern)}</b></p>` : ""}${deye}
+      <div class="alarm-cols">
+        <div><h3>Възможни причини</h3>${list(g.causes)}</div>
+        <div><h3>Какво да се провери</h3>${list(g.checks)}</div>
+        <div><h3>Какво може да се направи</h3>${list(g.actions)}</div>
+      </div>
+      <h3>Кога и какво показваха данните</h3><ul class="alarm-occ">${occ}</ul>
+    </details>`;
+  }).join("");
+}
+
 document.addEventListener("DOMContentLoaded", async () => {
   PV.setLoading(true);
-  try { await load(); } finally { PV.setLoading(false); }
+  try { await Promise.all([load(), loadAlarms().catch((e) => { document.getElementById("alarm-sub").textContent = `Алармите не се заредиха: ${e.message}`; })]); }
+  finally { PV.setLoading(false); }
 });
 {% endblock %}

@@ -17,14 +17,19 @@ or battery.
 
 - **Overview**: energy flow now, today's numbers, goal status, health.
 - **Production, Battery, Consumption and grid**: any period, per MPPT input, SOC heat map, day/night tariff split.
-- **Economics**: cost with and without PV, benefit, payback in three scenarios (with replacements, price growth, degradation).
+- **Economics**: cost with and without PV, benefit, payback in three scenarios (with replacements, price growth, degradation);
+  billing cycles from meter reading to meter reading with a forecast of the next electricity bill.
 - **Goals**: your own targets (self-sufficiency, night coverage, payback, PVGIS ratio…) with forecast to the end of the period;
   benchmarks from PVGIS and Open-Meteo for your location.
-- **Health**: battery temperatures and SOC bands, stress index, wear model, cycles; inverter temperature and grid quality.
+- **Health**: battery temperatures and SOC bands, stress index, wear model, cycles; inverter temperature and grid quality;
+  **inverter alarms** with a plain explanation, likely causes and what to check.
 - **Analysis**: findings and recommendations from your own LLM (Claude, any OpenAI-compatible API, a local Ollama, or a CLI
   such as `claude -p`). **Without a model this page stays empty**; nothing else needs AI.
 - **Settings**: panels per MPPT input, battery, tariffs (with history), investment and costs, invoices; all dated, so an
   expansion of the system is handled correctly.
+- **Demo mode**: look around every page with a made-up example system before you connect your own (setup, step 2).
+- A line in the menu tells you when a new version is out (one check of GitHub every 12 hours; `PVMON_UPDATE_CHECK=0`
+  turns it off).
 - English and Bulgarian interface, any currency (amounts are never converted), any time zone, single or day/night tariff.
 
 ## Before you start (prerequisites)
@@ -94,23 +99,28 @@ Update: `git pull && docker compose up -d --build`. Logs: `docker compose logs -
 
 ## First-run setup
 
-The setup page (`/setup`, also linked from *Settings*) has four steps:
+The setup page (`/setup`, also linked from *Settings*) is a wizard in seven steps. Every step can be skipped and changed
+later, there or in *Settings*.
 
-1. **Deye Cloud access**: e-mail and password of your Deye Cloud account, App ID, App Secret and data centre. The page
-   signs in once and lists your stations to prove it works, then saves the access in `data/secrets.json` (readable by
-   your user only). The collector starts within a minute and downloads the history Deye still has.
-   With Docker you can put the same values in `.env` instead (`DEYE_EMAIL`, `DEYE_PASSWORD`, `DEYE_APP_ID`,
-   `DEYE_APP_SECRET`, `DEYE_BASE_URL`); `.env` always wins.
-2. **General**: name, currency (ISO code such as EUR, GBP, PLN, USD), time zone, language, location (filled from Deye
-   when it is there; used for PVGIS and weather), and the **night tariff hours** (single rate, 22–06, 23–07, a
-   seasonal preset, or your own periods).
-3. **System and money** (in *Settings*): the panels on each MPPT input (count, Wp, tilt, azimuth), the battery (modules,
-   kWh per module, minimum SOC), electricity prices (day/night, with VAT or not), feed-in price if you sell, and the
-   investment. Every record has a *valid from* date, so add a new record when you expand the system instead of editing the
-   old one.
-4. **AI analysis (optional)**: see below.
+1. **Language and currency**: language, currency (ISO code such as EUR, GBP, PLN, USD), time zone (taken from the
+   browser), system name.
+2. **Deye Cloud access**: e-mail and password of your Deye Cloud account, App ID, App Secret and data centre. The page
+   signs in once and lists your stations to prove it works. Only the **SHA-256 of the password** is kept (that is what
+   Deye's sign-in needs), with the other values, in `data/secrets.json` (readable by your user only). The collector starts
+   within a minute and downloads the history Deye still has. With Docker you can put the same values in `.env` instead
+   (`DEYE_EMAIL`, `DEYE_PASSWORD` or `DEYE_PASSWORD_SHA256`, `DEYE_APP_ID`, `DEYE_APP_SECRET`, `DEYE_BASE_URL`); `.env`
+   always wins. No App ID yet? **Explore with sample data** opens the demo.
+3. **Installation**: location (filled from Deye when it is there; used for PVGIS and weather), the panels on each MPPT
+   input (count, Wp, tilt, orientation) and the battery (modules, kWh per module, minimum SOC). Deye does not provide these.
+4. **Costs**: what the system cost (one total, or each part with its date), for the payback.
+5. **Tariff and invoices**: the **night tariff hours** (single rate, 22–06, 23–07, a seasonal preset, or your own periods),
+   prices per kWh (day/night, with VAT or not), VAT rate, feed-in price if you sell, and the meter reading day for the
+   billing cycles. Invoices are optional and entered in *Settings*.
+6. **Goals**: ready-made targets with suggested values; change the numbers or keep them.
+7. **AI analysis (optional)** and a summary of what is set: see below.
 
-Then set your **Goals** (page *Goals*): defaults are provided and all are editable.
+Prices, panels, battery and costs have a *valid from* date, so when you expand the system add a new record in *Settings*
+instead of editing the old one.
 
 ## AI analysis
 
@@ -143,13 +153,17 @@ change the provider or its address. Models can be wrong: check each finding agai
   Deye access and the AI key, needs that password once per browser.
 - Changes are accepted only from the dashboard's own pages (origin check), as JSON or PDF.
 - Secrets live only in `.env` or `data/secrets.json`, never in the database or its backups. Do not commit `.env`.
+  The setup page does not keep your Deye password: Deye's sign-in needs only its SHA-256, so that is what
+  `secrets.json` holds (a file from v0.1.x is converted the first time it is read).
 - Access from outside: [docs/public-access.md](docs/public-access.md) (Tailscale Funnel without a domain, or Cloudflare
   Tunnel with one; no open router port).
 
 ## Privacy
 
 No telemetry, no accounts, no data sent to the authors. PV Monitor talks only to: Deye Cloud (your data), PVGIS (EU JRC,
-expected production for your location), Open-Meteo (weather and irradiance) and, if you configure one, your AI provider.
+expected production for your location), Open-Meteo (weather and irradiance), the public GitHub API (at most every
+12 hours, to show "New version available"; nothing about you is sent; `PVMON_UPDATE_CHECK=0` turns it off) and, if you
+configure one, your AI provider.
 
 ## Invoices
 

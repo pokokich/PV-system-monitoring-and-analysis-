@@ -47,7 +47,9 @@ def enrich(conn, m) -> None:
             monthly[(r["kind"], r["kpi_id"])][int(r["period"])] = r["value"]
     plan = monthly.get(("plan", "F01"), {})
     legacy_pv = monthly.get(("legacy_model", "E01"), {})
-    m.bench = {"plan": dict(plan), "legacy_pv": dict(legacy_pv)}
+    m.bench = {"plan": dict(plan), "legacy_pv": dict(legacy_pv),
+               "pvgis_now_month": {mo: sum(_kwp(a) * pvgis[(a["id"], mo)]["kwh_per_kwp"] for a in current
+                                           if (a["id"], mo) in pvgis) for mo in range(1, 13)}}
 
     for day, d in days.items():
         dt = date.fromisoformat(day)
@@ -200,3 +202,24 @@ def enrich(conn, m) -> None:
         d = days[day]
         d["wx_ok"] = d["wx_hours"] >= 23
     m.bench["weather_days"] = len(wx_days)
+
+    # Outlook: expected PV of the current arrays per local day from the weather forecast (today and later),
+    # same hourly PR as above; used by the billing forecast (web/billing.py)
+    today = datetime.now(TZ).date().isoformat()
+    outlook: dict[str, list[float]] = defaultdict(lambda: [0.0, 0])
+    for (ts, aid), g in poa.items():
+        a = by_array.get(aid)
+        if a is None or a not in current or g is None:
+            continue
+        local = datetime.fromtimestamp(ts, TZ)
+        day = local.date().isoformat()
+        if day < today:
+            continue
+        p = pr.get((aid, local.hour)) or pr.get((aid, -1))
+        if p is None:
+            continue
+        o = outlook[day]
+        o[0] += min(_kwp(a) * g / 1000 * p, ac_limit_kwh)
+        o[1] += 1
+    # a day counts when every hour of every current array is there
+    m.bench["outlook"] = {day: v[0] for day, v in sorted(outlook.items()) if v[1] >= 23 * len(current)}

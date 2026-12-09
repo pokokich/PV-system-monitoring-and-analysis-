@@ -6,7 +6,6 @@ request is made. The app must never change inverter or battery settings.
 """
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import time
@@ -75,14 +74,17 @@ class DeyeConfig:
     app_id: str
     app_secret: str
     email: str
-    password: str
+    password_sha256: str  # Deye signs in with the SHA-256 of the password; the password itself is never stored
 
     @classmethod
     def from_env(cls) -> "DeyeConfig":
         """From the environment, else from data/secrets.json (collector/secrets.py)."""
         from . import secrets
 
-        missing = [k for k in ("DEYE_APP_ID", "DEYE_APP_SECRET", "DEYE_EMAIL", "DEYE_PASSWORD") if not secrets.get(k)]
+        missing = [k for k in ("DEYE_APP_ID", "DEYE_APP_SECRET", "DEYE_EMAIL") if not secrets.get(k)]
+        digest = secrets.deye_password_sha256()
+        if not digest:
+            missing.append("DEYE_PASSWORD")
         if missing:
             raise KeyError(", ".join(missing))
         return cls(
@@ -90,7 +92,7 @@ class DeyeConfig:
             app_id=secrets.get("DEYE_APP_ID"),
             app_secret=secrets.get("DEYE_APP_SECRET"),
             email=secrets.get("DEYE_EMAIL"),
-            password=secrets.get("DEYE_PASSWORD"),
+            password_sha256=digest,
         )
 
 
@@ -142,7 +144,7 @@ class DeyeClient:
         body = {
             "appSecret": self.config.app_secret,
             "email": self.config.email,
-            "password": hashlib.sha256(self.config.password.encode()).hexdigest(),
+            "password": self.config.password_sha256,
         }
         payload = self._post("/account/token", body, query=f"?appId={self.config.app_id}", auth=False)
         self._token = payload["accessToken"]
@@ -186,6 +188,11 @@ class DeyeClient:
 
     def device_measure_points(self, device_sn: str) -> dict:
         return self._post("/device/measurePoints", {"deviceSn": device_sn})
+
+    def device_alerts(self, device_sn: str, start_ts: int, end_ts: int, page: int = 1, size: int = 100) -> dict:
+        """Inverter alarms that started between two unix timestamps; Deye allows at most 30 days per call."""
+        return self._post("/device/alertList", {"deviceSn": device_sn, "startTimestamp": int(start_ts),
+                                                "endTimestamp": int(end_ts), "page": page, "size": size})
 
     def device_history(self, device_sn: str, granularity: int, start_at: str,
                        end_at: str | None = None, measure_points: list[str] | None = None) -> dict:
