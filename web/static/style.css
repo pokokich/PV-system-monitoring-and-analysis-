@@ -129,6 +129,10 @@ nav.pages a.active { color: var(--accent); background: var(--accent-soft); font-
   display: inline-flex; align-items: center; gap: 8px; background: none; border: 1px solid var(--border);
   color: var(--text-secondary); border-radius: 8px; padding: 6px 10px; cursor: pointer; font: inherit; font-size: 13px;
 }
+.lang-pick { cursor: pointer; }
+.lang-pick select { flex: 1; min-width: 0; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; padding: 0; }
+.lang-pick select:focus-visible { outline: none; }
+.lang-pick:focus-within { outline: 2px solid var(--focus, currentColor); outline-offset: 2px; }
 .theme-toggle:hover { color: var(--text-primary); border-color: var(--border-strong); }
 .content { flex: 1; min-width: 0; }
 .topbar { display: none; }

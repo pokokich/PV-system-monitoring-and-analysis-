@@ -1,29 +1,33 @@
 /* Site language: Bulgarian (the source text) or English.
  *
- * Pages are written in Bulgarian. In English mode every Bulgarian text on the page (text nodes,
- * a few attributes, the title and the strings of chart options) is looked up in I18N_EN
- * (web/static/i18n-en.js). Numbers are taken out before the lookup, so one key such as
+ * Pages are written in Bulgarian. In English or German mode every Bulgarian text on the page (text
+ * nodes, a few attributes, the title and the strings of chart options) is looked up in I18N_EN
+ * (web/static/i18n-en.js) or I18N_DE (web/static/i18n-de.js; a text without a German key falls back to English). Numbers are taken out before the lookup, so one key such as
  * "{0} от {1} дни" covers every value: "{0} of {1} days". Text without a key stays Bulgarian.
- * The choice is kept per browser (localStorage and a cookie); ?lang=en or ?lang=bg sets it.
+ * The choice is kept per browser (localStorage and a cookie); ?lang=en, ?lang=de or ?lang=bg sets it.
  */
 "use strict";
 
 const I18N = (() => {
   const root = document.documentElement;
   const KEY = "lang";
+  const LANGS = ["bg", "en", "de"];
   let lang = "bg";
   try {
     const q = new URLSearchParams(location.search).get("lang");
-    // the owner's choice in Settings, else the browser's language (Bulgarian only for Bulgarian browsers)
-    const fallback = root.dataset.langDefault || ((navigator.language || "").toLowerCase().startsWith("bg") ? "bg" : "en");
-    lang = q === "en" || q === "bg" ? q : (localStorage.getItem(KEY) || fallback);
+    // the owner's choice in Settings, else the browser's language (English for any language without a translation)
+    const nav = (navigator.language || "").toLowerCase().slice(0, 2);
+    const fallback = LANGS.includes(root.dataset.langDefault) ? root.dataset.langDefault : (LANGS.includes(nav) ? nav : "en");
+    const saved = localStorage.getItem(KEY);
+    lang = LANGS.includes(q) ? q : (LANGS.includes(saved) ? saved : fallback);
     if (q) localStorage.setItem(KEY, lang);
   } catch (e) { /* private mode: Bulgarian */ }
-  const en = lang === "en";
+  const de = lang === "de";
+  const en = lang !== "bg";   // "translate the page" (English or German)
   root.lang = lang;
   if (en) root.classList.add("i18n-pending");
 
-  const dict = window.I18N_EN || {};
+  const dict = de ? Object.assign({}, window.I18N_EN || {}, window.I18N_DE || {}) : (window.I18N_EN || {});
   // Money: the keys are written with "€"; the installation's own symbol is swapped in and out around the lookup.
   const CCY = root.dataset.ccy || "€";
   const CCY_RE = CCY === "€" ? null : new RegExp(`(^|[^\\p{L}])${CCY.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}])`, "gu");
@@ -34,6 +38,7 @@ const I18N = (() => {
   // Numbers the server wrote Bulgarian-style ("1 234,5", "0,092") in English style ("1,234.5", "0.092").
   // Dates ("20.10.2026") and numbers already in English style ("6,000") stay as they are.
   function num(m) {
+    if (de) return m.includes(".") || /^[1-9]\d{0,2}(,\d{3})+$/.test(m) ? m : m.replace(/[\u00a0\u202f]/g, ".");   // German: "1.234,5"
     if (m.includes(".") || /^[1-9]\d{0,2}(,\d{3})+$/.test(m) || !/[,\u00a0\u202f]/.test(m)) return m;
     return m.replace(",", ".").replace(/[\u00a0\u202f]/g, ",");
   }
@@ -133,5 +138,5 @@ const I18N = (() => {
     setTimeout(() => root.classList.remove("i18n-pending"), 1500);   // never leave the page hidden
   }
 
-  return { lang, en, locale: en ? "en-GB" : "bg-BG", t, deep, set, translatePage };
+  return { lang, en, de, locale: de ? "de-DE" : en ? "en-GB" : "bg-BG", t, deep, set, translatePage };
 })();

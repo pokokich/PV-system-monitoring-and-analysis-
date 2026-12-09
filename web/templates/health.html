@@ -131,7 +131,7 @@ async function load() {
       sub: `после ~${PV.num(FA.fade_per_year_long, 1)}%/год при сегашните условия` },
     { code: "B09", label: "Край на живота на батерията (70%)", value: FA.eol_date ? FA.eol_date.slice(0, 4) : "след 30 г.", conditional: true,
       sub: `${PV.num(FA.years_to_eol, 1)} г. от пускането; при 25 °C и без 100% SOC: ${FI.eol_date ? FI.eol_date.slice(0, 4) : "–"}` },
-    { code: "B09", label: "Измерен полезен капацитет", value: PV.num(cap && cap.kwh, 1), unit: "kWh", sub: cap ? `${PV.num(cap.pct, 0)}% от ${PV.num(cap.nominal, 2)} kWh, ${PV.label(cap.month)}` : "" },
+    { code: "B09", label: "Измерен полезен капацитет", value: PV.num(cap && cap.kwh, 1), unit: "kWh", sub: cap ? `${PV.num(cap.pct, 0)}% от ${PV.num(cap.nominal, 2)} kWh · ${PV.label(cap.month)}` : "" },
     { code: "B06", label: "Време на 100%, този месец", value: PV.num(last.soc_full_h_day, 1), unit: "ч/ден", sub: `${PV.num(last.soc_full, 0)}% от времето` },
     { code: "B05", label: "Средна температура на батерията, този месец", value: PV.num(last.bt_avg ?? last.bt_model_avg, 1), unit: "°C", sub: `макс. ${PV.num(last.bt_max, 0)} °C` },
     { code: "B13", label: "Натоварване на батерията", value: PV.num(last.stress && last.stress.index, 0), unit: "/100", sub: "този месец" },

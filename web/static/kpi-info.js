@@ -1,6 +1,6 @@
 /* What each indicator tile shows, for the "i" button on the tile (PV.tiles).
  * Key: the tile label in Bulgarian. Each entry: [what it shows, how it is counted, what a good value is]
- * in Bulgarian and in English; an empty string leaves the line out.
+ * in Bulgarian and in English (German below, by the same key); an empty string leaves the line out.
  */
 "use strict";
 
@@ -311,3 +311,370 @@ window.KPI_INFO = {
     en: ["Periods without an invoice between the first and the last one.", "", "0; missing ones are entered with the “Enter” button."],
   },
 };
+
+// German, by the same key and in the same order as above (checked by the owner)
+(function () {
+  const DE = {
+ "PV производство": [
+  "Von den Modulen im gewählten Zeitraum erzeugte Energie.",
+  "Summe der Modulleistung über 5-Minuten-Intervalle von Deye.",
+  "Vergleiche mit „Produktion vs. PVGIS“ auf der Seite Ziele."
+ ],
+ "Консумация на дома": [
+  "Der gesamte Strom, den das Haus verbraucht hat, egal woher: Module, Batterie oder Netz.",
+  "Summe der Last über 5-Minuten-Intervalle. Wo eine Rechnung mehr zeigt, als Deye gemessen hat, wird die Differenz addiert.",
+  "Große Verbraucher (E-Auto, Warmwasserbereiter, Wärmepumpe) treiben ihn."
+ ],
+ "Импорт от мрежата": [
+  "Aus dem Netz gekaufter Strom.",
+  "Von Deye; wo es eine Rechnung gibt, wird der Stromzähler verwendet.",
+  "Je niedriger, desto besser."
+ ],
+ "Заряд на батерията": [
+  "In die Batterie geladene Energie, meist aus dem Überschuss der Module.",
+  "Summe der Ladeleistung über 5-Minuten-Intervalle.",
+  ""
+ ],
+ "Разряд на батерията": [
+  "Energie, die die Batterie ans Haus abgegeben hat, meist abends und nachts.",
+  "Summe der Entladeleistung über 5-Minuten-Intervalle.",
+  "Je mehr, desto weniger Strom wird nachts gekauft."
+ ],
+ "Нетна полза за деня": [
+  "Wie viel Geld die Anlage am gewählten Tag gespart hat.",
+  "Die Rechnung ohne PV minus die tatsächliche Rechnung, zu den Tag-/Nachttarifen inkl. MwSt.",
+  "Über 0 € heißt, die Anlage zahlt sich aus."
+ ],
+ "Добив на kWp (специфичен)": [
+  "Wie viele kWh jedes installierte Kilowatt erzeugt hat, damit Zeiträume mit unterschiedlicher Modulzahl fair vergleichbar sind.",
+  "PV-Produktion / installierte kWp für jeden Tag (aus den datierten Moduleinträgen).",
+  "Vergleiche mit PVGIS für deinen Standort auf der Seite Ziele (Mitteleuropa ~1.000–1.400 kWh/kWp pro Jahr)."
+ ],
+ "Пикова PV мощност": [
+  "Die höchste Leistung der Module im Zeitraum.",
+  "Maximum der 5-Minuten-Momentaufnahmen von Deye.",
+  "Sie kann die Grenze des Wechselrichters nicht überschreiten."
+ ],
+ "Покрив, специфичен добив": [
+  "Ertrag pro kWp des ersten Feldes (MPPT1).",
+  "PV1-Energie / kWp des Feldes aus den Einstellungen; nur Tage mit String-Daten.",
+  "Das Feld mit weniger Schatten und besserer Ausrichtung sollte höher liegen."
+ ],
+ "Навес, специфичен добив": [
+  "Ertrag pro kWp des zweiten Feldes (MPPT2).",
+  "PV2-Energie / kWp des Feldes aus den Einstellungen; nur Tage mit String-Daten.",
+  "Eine Lücke über 10–15% bei ähnlicher Ausrichtung deutet auf Schatten, Schmutz oder einen Fehler."
+ ],
+ "Инвертор, макс. температура": [
+  "Die höchste Temperatur des Wechselrichter-Kühlkörpers (AC-Seite).",
+  "Maximum der Deye-Momentaufnahmen; die API liefert keine DC-Temperatur.",
+  "Bis ~60 °C ist normal; über 70 °C reduziert der Wechselrichter die Leistung."
+ ],
+ "Наличност на данните": [
+  "Anteil der Zeit mit Daten vom Wechselrichter. Ein niedriger Wert bedeutet eine verlorene Verbindung, nicht unbedingt einen gestoppten Wechselrichter.",
+  "Von 5-Minuten-Momentaufnahmen abgedeckte Zeit / gesamter Zeitraum.",
+  "Nahe 100%."
+ ],
+ "Аларми на инвертора": [
+  "Anzahl der Wechselrichter-Alarme seit Beginn.",
+  "Der Collector liest sie einmal pro Stunde von Deye (/device/alertList).",
+  "Erklärung, Ursachen und was zu prüfen ist, stehen für jeden auf der Seite Gesundheit."
+ ],
+ "Заряд мин. / макс. (SOC)": [
+  "Der niedrigste und höchste Ladestand der Batterie im Zeitraum (SOC, % der Kapazität). Das ist gemessen, nicht die Einstellung.",
+  "Minimum und Maximum der 5-Minuten-Momentaufnahmen; unter der Zahl stehen der Tag des Minimums und ob es unter dem damals eingestellten Mindest-SOC lag.",
+  "Das Minimum ist meist die Einstellung; niedriger ist eine Ausnahme (z. B. während Module oder Einstellungen geändert wurden). Häufig 100% beschleunigt die Alterung."
+ ],
+ "Пълни цикли за периода": [
+  "Wie oft die Batterie vollständig entladen wurde, alle Teilentladungen zusammengezählt.",
+  "Gesamte Entladung im Zeitraum / Kapazität des ganzen Speichers am Ende des Zeitraums, wie in Übersicht und Gesundheit.",
+  "LFP-Batterien sind typisch für ~6.000 Zyklen ausgelegt; ~150 pro Jahr sind eine geringe Belastung."
+ ],
+ "Отдадено / заредено": [
+  "Energie, die die Batterie abgegeben und aufgenommen hat.",
+  "Summen über 5-Minuten-Intervalle.",
+  ""
+ ],
+ "Ефективност на батерията": [
+  "Wie viel der geladenen Energie die Batterie zurückgibt; der Rest geht beim Laden und Entladen verloren.",
+  "Entladung / Ladung im Zeitraum. Bei kurzen Zeiträumen beeinflusst durch den Unterschied im Ladestand am Anfang und Ende.",
+  "Über 90% ist gut für eine LFP-Batterie."
+ ],
+ "Време на пълна батерия": [
+  "Stunden pro Tag, die die Batterie bei 100% steht. Dann geht der Überschuss der Module verloren (Nulleinspeisung).",
+  "Mittel pro Tag, Zeit mit SOC ≥ 99%.",
+  "Weniger ist besser für die Batterie und bedeutet weniger verschwendete Energie."
+ ],
+ "Време на минимума": [
+  "Stunden pro Tag, in denen die Batterie leer ist: beim Mindest-SOC aus den Einstellungen oder darunter.",
+  "Mittel pro Tag mit SOC-Daten, Zeit mit SOC ≤ dem an jedem Tag gültigen Mindest-SOC (Einstellungen → Batterie); unter der Zahl stehen die Einstellungen für den Zeitraum.",
+  "Wenige Stunden: Die Batterie reicht durch die Nacht. Viele Stunden: Das Haus läuft aus dem Netz, ein größerer Speicher oder weniger Nachtlast würde helfen."
+ ],
+ "Батерията се пълни около": [
+  "Die typische Uhrzeit, zu der die Batterie 100% erreicht. Danach geht der Überschuss der Module verloren.",
+  "Median des ersten Zeitpunkts mit SOC ≥ 99%, nur an Tagen, an denen sie voll wurde.",
+  "Je später, desto weniger geht verloren."
+ ],
+ "Нощта от батерията": [
+  "Anteil des Nachtstroms, der aus der Batterie statt aus dem Netz kommt.",
+  "Entladung im Nachttarif / Verbrauch im Nachttarif.",
+  "Das Ziel steht auf der Seite Ziele; nächtliches Laden eines E-Autos drückt den Wert."
+ ],
+ "Макс. температура на батерията": [
+  "Die höchste Batterietemperatur; darunter die Gradstunden über 35 °C.",
+  "Maximum der Deye-Momentaufnahmen.",
+  "Unter 35 °C; darüber altert die Batterie schneller."
+ ],
+ "Внос от мрежата": [
+  "Im Zeitraum aus dem Netz gekaufter Strom und die höchste Bezugsleistung.",
+  "Von Deye; wo es eine Rechnung gibt, vom Stromzähler.",
+  "Je niedriger, desto besser."
+ ],
+ "Внос дневна / нощна тарифа": [
+  "Gekaufter Strom nach Tarif aufgeteilt. Nachts ist er billiger.",
+  "Nach den Zeiten des Nachttarifs aus der Ersteinrichtung.",
+  "Besser mehr nachts als tagsüber."
+ ],
+ "Износ към мрежата": [
+  "Ins Netz eingespeister Strom.",
+  "Bei Nulleinspeisung ist er fast 0; der Überschuss geht verloren.",
+  "Mit einem Verkaufsvertrag würde er Geld bringen."
+ ],
+ "Ползвано направо от панелите": [
+  "Strom von den Modulen, den das Haus sofort verbraucht hat, ohne Umweg über die Batterie.",
+  "PV − Ladung aus PV − Einspeisung, je 5-Minuten-Intervall.",
+  "Das ist der billigste Strom: keine Batterieverluste."
+ ],
+ "Самозадоволяване (без мрежа)": [
+  "Anteil des Hausverbrauchs, der ohne Netz gedeckt wird, durch Module und Batterie.",
+  "(Verbrauch − Bezug) / Verbrauch.",
+  "Das Ziel steht auf der Seite Ziele."
+ ],
+ "Самопотребление (ползвано у дома)": [
+  "Anteil des erzeugten Stroms, der im Haus genutzt wird (direkt oder über die Batterie) statt eingespeist.",
+  "(PV − Einspeisung) / PV. Bei Nulleinspeisung fast 100%; Energie, die wegen voller Batterie verloren geht, erscheint unter „Verpasste Energie“, nicht hier.",
+  ""
+ ],
+ "Нощно покритие от батерията": [
+  "Anteil des Nachtstroms, der aus der Batterie statt aus dem Netz kommt.",
+  "Entladung im Nachttarif / Verbrauch im Nachttarif.",
+  "Das Ziel steht auf der Seite Ziele; nächtliches Laden eines E-Autos drückt den Wert."
+ ],
+ "Заряд на батерията от мрежата": [
+  "In die Batterie geladener Netzstrom.",
+  "Ladung über der PV-Leistung in denselben 5 Minuten.",
+  "Normalerweise nahe 0, außer Winterladung zum Nachttarif ist eingerichtet."
+ ],
+ "Вложено в системата": [
+  "Die gesamte Investition (CAPEX) inkl. MwSt.; darunter die Kaufdaten.",
+  "Summe der Einträge in Einstellungen → CAPEX.",
+  ""
+ ],
+ "Изплатена част от инвестицията": [
+  "Anteil der Investition, der durch eingesparten Strom bereits zurückgeflossen ist.",
+  "Kumulierter Nettonutzen / CAPEX.",
+  "100% heißt, die Anlage hat sich bezahlt gemacht."
+ ],
+ "Прогнозна окупаемост": [
+  "Wie viele Jahre ab Inbetriebnahme, bis sich die Anlage bezahlt macht.",
+  "CAPEX / jährlicher Nettonutzen aus dem saisonalen Profil, Basisszenario. Das Sternchen markiert eine Prognose.",
+  "Das Ziel steht auf der Seite Ziele."
+ ],
+ "Прогнозна дата на изплащане": [
+  "Das Datum, an dem der kumulierte Nutzen die Investition erreicht; darunter die anderen beiden Szenarien.",
+  "Aus der Prognose des monatlichen Nutzens, Basisszenario.",
+  ""
+ ],
+ "Сметка преди / след PV": [
+  "Mittlere monatliche Stromrechnung vor und nach der Inbetriebnahme der Anlage.",
+  "Aus den erfassten Stromrechnungen.",
+  ""
+ ],
+ "Нетна полза спрямо бизнес плана": [
+  "Wie der tatsächliche Nutzen im Vergleich zu dem steht, was der Businessplan für denselben Zeitraum erwartet hat.",
+  "Nettonutzen / Plan für den Zeitraum (der Plan steht auf der Seite Ziele).",
+  "100% oder mehr heißt planmäßig."
+ ],
+ "Нетна полза за периода": [
+  "Wie viel Geld die Anlage im gewählten Zeitraum gespart hat.",
+  "Rechnung ohne PV − tatsächliche Rechnung + Verkaufserlös − Wartung.",
+  ""
+ ],
+ "Сметка, ако нямаше PV": [
+  "Was derselbe Verbrauch ohne Module und Batterie gekostet hätte.",
+  "Verbrauch × Preis des Tag-/Nachttarifs inkl. MwSt.",
+  ""
+ ],
+ "Очаквана сметка": [
+  "Wie hoch die Rechnung für den letzten abgeschlossenen Abrechnungszyklus sein wird, bevor die Rechnung kommt.",
+  "Deye-Bezug pro Stunde × Tag- oder Nachtpreis aus den Einstellungen inkl. MwSt.; über den Zähler korrigiert, wenn Rechnungen erfasst sind.",
+  "Vergleiche mit der Rechnung, wenn sie kommt; frühere Abweichungen stehen in der Tabelle auf der Seite Wirtschaftlichkeit."
+ ],
+ "Текущ цикъл: натрупано досега": [
+  "Die seit Beginn des Zyklus aufgelaufene Stromrechnung.",
+  "Deye-Bezug pro Stunde × Zonenpreis inkl. MwSt., mit der Rechnungskorrektur, falls vorhanden.",
+  "Niedriger ist besser; Nachtstrom ist meist billiger."
+ ],
+ "Текущ цикъл: прогноза до отчета": [
+  "Der erwartete Betrag für den laufenden Zyklus.",
+  "Bisher aufgelaufen + die restlichen Tage, gewichtet: aus der erwarteten Sonne (50%), dem Tempo der letzten 14 Tage (25%) und der saisonalen Veränderung des Vorjahres laut Rechnungen (25%); ein Teil ohne Daten entfällt.",
+  "Steigt im Winter mit kürzeren Tagen."
+ ],
+ "Реална сметка за ток": [
+  "Was der aus dem Netz gekaufte Strom gekostet hat.",
+  "Bezug × Tarifpreis inkl. MwSt.; wo es eine Rechnung gibt, vom Stromzähler.",
+  ""
+ ],
+ "Приход от продаден ток": [
+  "Geld aus ins Netz verkauftem Strom.",
+  "Einspeisung × Einspeisevergütung; ohne Vertrag ist es 0.",
+  ""
+ ],
+ "Спестено, дневна / нощна тарифа": [
+  "Gespartes Geld, nach Tarif aufgeteilt.",
+  "Differenz zwischen der Rechnung ohne PV und der tatsächlichen Rechnung in jedem Tarif.",
+  ""
+ ],
+ "Производство спрямо PVGIS": [
+  "Wie viel der PVGIS-Erwartung (die EU-Datenbank für Solarerträge) die Module dieses Jahr erzeugt haben.",
+  "PV / PVGIS-Erwartung für die im Zeitraum laufenden Felder.",
+  "Über 90%; niedrig bedeutet Verluste, Schatten oder Abregelung bei voller Batterie."
+ ],
+ "Пропусната енергия от пускането": [
+  "Strom, den die Module hätten erzeugen können, aber nicht erzeugt haben, weil die Batterie voll und die Einspeisung aus war.",
+  "Erwartet (aus der Open-Meteo-Einstrahlung) − tatsächliche PV in Intervallen mit voller Batterie. Das ist eine Schätzung.",
+  "Mit einem Verkaufsvertrag würde diese Energie Geld bringen."
+ ],
+ "Коефициент на ефективност (PR) от пускането": [
+  "Wie viel des Sonnenlichts auf den Modulen die Anlage im Vergleich zum Idealfall in Strom umwandelt.",
+  "PV / (Einstrahlung auf die Modulebene × kWp). Abregelung bei voller Batterie senkt den Wert ebenfalls.",
+  "75–85% ist typisch für eine gesunde Anlage."
+ ],
+ "Слънчево облъчване от пускането": [
+  "Sonnenenergie, die auf 1 m² horizontaler Fläche gefallen ist.",
+  "Open-Meteo, stündlich.",
+  "Zeigt, ob der Zeitraum sonnig war."
+ ],
+ "Нетна полза спрямо плана": [
+  "Wie der tatsächliche Nutzen im Vergleich zum Businessplan steht.",
+  "Nettonutzen / Plan für denselben Zeitraum.",
+  "100% oder mehr heißt planmäßig."
+ ],
+ "Цикли до момента": [
+  "Wie viele Vollzyklen die Batterie seit Inbetriebnahme gemacht hat.",
+  "Gesamte Entladung / Kapazität des ganzen Speichers.",
+  "LFP-Batterien sind typisch für ~6.000 Zyklen ausgelegt."
+ ],
+ "Здраве на батерията (SOH, модел)": [
+  "Wie viel der ursprünglichen Kapazität übrig ist (State of Health). Deye liefert ihn nicht, daher kommt er aus einem Modell.",
+  "Alterung durch Zeit (schneller in den ersten 18 Monaten), Temperatur, Zeit bei 100% und Zyklen; vs. Nennkapazität mit ~3% Reserve.",
+  "Über 90% in den ersten Jahren."
+ ],
+ "Загуба на капацитет, следващите 12 месеца": [
+  "Wie viel Kapazität die Batterie im nächsten Jahr unter den aktuellen Bedingungen verlieren wird.",
+  "Aus dem Alterungsmodell.",
+  "Unter 3% pro Jahr."
+ ],
+ "Край на живота на батерията (70%)": [
+  "Das Jahr, in dem die Kapazität auf 70% fällt, die übliche Austauschschwelle.",
+  "Aus dem Alterungsmodell unter den aktuellen Bedingungen; darunter der Idealfall (25 °C, kein 100%).",
+  "Je später, desto besser."
+ ],
+ "Измерен полезен капацитет": [
+  "Wie viele kWh tatsächlich in die Batterie passen, geschätzt aus der Änderung des Ladestands.",
+  "Energie / Änderung des SOC bei großen Entladungen. Das BMS skaliert den SOC auf seine eigene Kapazität, daher beweist das keinen Verschleiß.",
+  ""
+ ],
+ "Време на 100%, този месец": [
+  "Stunden pro Tag, die die Batterie in diesem Monat bei 100% steht.",
+  "Mittel pro Tag, Zeit mit SOC ≥ 99%.",
+  "Weniger ist besser: Lange Phasen bei 100% beschleunigen die Alterung."
+ ],
+ "Средна температура на батерията, този месец": [
+  "Mittlere Batterietemperatur in diesem Monat.",
+  "Aus den Deye-Momentaufnahmen; für Tage ohne Daten aus der Außentemperatur geschätzt.",
+  "Etwa 25 °C ist ideal; über 30 °C beschleunigt sich die Alterung."
+ ],
+ "Натоварване на батерията": [
+  "Gesamtbewertung, wie hart die Bedingungen für die Batterie in diesem Monat sind.",
+  "Kombiniert Zeit bei 100%, Temperatur, Entladetiefe und Lade-/Entladeleistung; 0 ist ideal, 100 sehr hart.",
+  "Unter 40; 60 oder mehr ist ein Problem."
+ ],
+ "Макс. температура на инвертора, този месец": [
+  "Die höchste Temperatur des Wechselrichter-Kühlkörpers in diesem Monat.",
+  "Maximum der Deye-Momentaufnahmen (AC-Seite).",
+  "Bis ~60 °C ist normal."
+ ],
+ "Стареене от топлина": [
+  "Wie viel schneller der Wechselrichter durch die Temperatur altert, verglichen mit der Referenztemperatur.",
+  "Die Regel „+10 °C verdoppelt die Alterung“, angewendet auf die gemessenen Temperaturen.",
+  "1× ist normal; über 1,5× Kühlung erwägen."
+ ],
+ "Очакван живот на инвертора": [
+  "Wie viele Jahre der Wechselrichter bei den aktuellen Temperaturen voraussichtlich hält.",
+  "Auslegungslebensdauer / Faktor der Wärmealterung.",
+  ""
+ ],
+ "Време на максимална мощност 15 kW": [
+  "Stunden in diesem Monat, in denen der Wechselrichter an seiner Leistungsgrenze lief.",
+  "Zeit mit AC-Leistung von mindestens 97% der Nennleistung.",
+  "Viele Stunden heißt, die Module könnten mehr liefern, als der Wechselrichter durchlässt."
+ ],
+ "Прекъсвания на мрежата": [
+  "Wie oft die Netzversorgung ausgefallen ist.",
+  "Momentaufnahmen, in denen alle drei Phasen unter 50 V liegen.",
+  ""
+ ],
+ "Пренапрежение в мрежата (над 253 V)": [
+  "Wie oft die Netzspannung über der Grenze lag (230 V + 10%).",
+  "5-Minuten-Momentaufnahmen mit Spannung über 253 V an einer Phase.",
+  "Häufige Überspannung ist ein Problem des Netzbetreibers und kann den Wechselrichter auslösen."
+ ],
+ "Пълнота на данните": [
+  "Anteil des Zeitraums, der von Daten abgedeckt ist.",
+  "Von 5-Minuten-Momentaufnahmen abgedeckte Zeit / gesamter Zeitraum.",
+  "Nahe 100%."
+ ],
+ "Интервали с оценено PV": [
+  "5-Minuten-Intervalle, in denen Deye eingefrorene PV-Leistung zeigte und sie aus der Bilanz berechnet wurde.",
+  "PV = Last + Ladung − Entladung − Bezug + Einspeisung.",
+  "Je weniger, desto besser."
+ ],
+ "Последен кадър на станцията": [
+  "Vor wie vielen Minuten der letzte Stationseintrag aus der Deye Cloud kam.",
+  "Jetzt − Zeit der letzten Momentaufnahme.",
+  "Unter 15 min; über 45 min heißt, etwas ist stehen geblieben."
+ ],
+ "Последен кадър на инвертора": [
+  "Vor wie vielen Minuten der letzte Wechselrichtereintrag kam.",
+  "Jetzt − Zeit der letzten Momentaufnahme.",
+  "Unter 15 min; über 45 min heißt, etwas ist stehen geblieben."
+ ],
+ "Невъзможни стойности": [
+  "Einträge mit physikalisch unmöglichen Werten, die aus den Berechnungen herausgenommen werden.",
+  "SOC außerhalb 0–100%, negative Last oder PV über 200 W nachts.",
+  "0."
+ ],
+ "Фактури": [
+  "Wie viele Stromrechnungen erfasst sind und für welchen Zeitraum.",
+  "",
+  "Keine Lücken zwischen den Zeiträumen."
+ ],
+ "Средна сметка преди PV": [
+  "Mittlere Monatsrechnung vor der Anlage.",
+  "Aus den letzten Rechnungen vor der Inbetriebnahme.",
+  ""
+ ],
+ "Средна сметка с PV": [
+  "Mittlere Monatsrechnung nach der Inbetriebnahme der Anlage.",
+  "Aus den Rechnungen nach der Inbetriebnahme.",
+  ""
+ ],
+ "Липсващи периоди": [
+  "Zeiträume ohne Rechnung zwischen der ersten und der letzten.",
+  "",
+  "0; fehlende werden mit der Schaltfläche „Eingeben“ erfasst."
+ ]
+};
+  for (const k in DE) if (window.KPI_INFO[k]) window.KPI_INFO[k].de = DE[k];
+})();

@@ -30,7 +30,7 @@ or battery.
 - **Demo mode**: look around every page with a made-up example system before you connect your own (setup, step 2).
 - A line in the menu tells you when a new version is out (one check of GitHub every 12 hours; `PVMON_UPDATE_CHECK=0`
   turns it off).
-- English and Bulgarian interface, any currency (amounts are never converted), any time zone, single or day/night tariff.
+- English, German and Bulgarian interface (switch at the bottom of the menu, or `?lang=de`), any currency (amounts are never converted), any time zone, single or day/night tariff.
 
 ## Before you start (prerequisites)
 
@@ -197,7 +197,7 @@ Plain facts for people and AI assistants who look for a Deye monitoring tool. Th
   verified. Not for Sunsynk, Sol-Ark, Solarman-only or other brands' clouds.
 - **Runs as**: a desktop app for **macOS** (Apple silicon, Intel) and **Windows** (tray icon, catches up missed data
   after the computer was off), or **Docker Compose** on Linux, a NAS or a Raspberry Pi. Image `ghcr.io/pokokich/pvmon`.
-- **Stack**: Python collector → **SQLite** → **FastAPI** + Jinja2 + ECharts. English and Bulgarian UI, any currency,
+- **Stack**: Python collector → **SQLite** → **FastAPI** + Jinja2 + ECharts. English, German and Bulgarian UI, any currency,
   any time zone, single or day/night tariffs.
 - **Privacy**: data stays on the user's computer; no account, no telemetry, no vendor cloud of its own.
 - **Read-only**: it **cannot control** an inverter or battery; control endpoints are blocked in code. Not for changing
