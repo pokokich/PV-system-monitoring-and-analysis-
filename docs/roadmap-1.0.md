@@ -40,7 +40,7 @@ plus the maintainer's review (medium confidence).
 
 ### 0.4.0 · Safe to keep (data you never lose)
 
-1. **Upgrade test**: a fixture installation (database + secrets file + `.env`) for every release that
+1. **Upgrade test**: a fixture installation (database + secrets file + a `.env`, stored as `env` because git ignores `.env`) for every release that
    changed the schema or the secrets format (today 0.1.5 and 0.2.2; 0.3.0 has the schema and secrets format of 0.2.2, so the 0.2.2 fixture covers it; each such release adds one), built with demo data, is opened by the current code in CI; KPIs before and
    after match, and an 0.1.x secrets file with a plain password becomes the hash.
 2. **Export / import**: *Settings → Data → Export* writes one `.zip` (database + settings, **without** secrets);

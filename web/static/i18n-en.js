@@ -1945,4 +1945,5 @@ window.I18N_EN = {
 "Няма достатъчно свободно място на диска.": "There is not enough free disk space.",
 "Файлът е повреден.": "The file is damaged.",
 "Вносът не успя; текущите данни не са променени или са запазени до базата. Подробности има в лога.": "The import failed; the current data is unchanged or kept next to the database. The log has details.",
+"Износът не успя (място на диска или повредена база). Подробности има в лога.": "The export failed (disk space or a damaged database). The log has details.",
 };

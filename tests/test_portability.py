@@ -171,6 +171,32 @@ class Portability(Base):
         conn.close()
         self.assertEqual(energy_sums(live), energy_sums(self.source))
 
+    def test_damaged_uploads_are_refused_with_a_message(self):
+        work = self.dir / "work"
+        work.mkdir()
+        gz = self.dir / "copy.sqlite.gz"
+        with open(self.source, "rb") as src, gzip.open(gz, "wb") as dst:
+            shutil.copyfileobj(src, dst)
+        data = bytearray(gz.read_bytes())
+        data[len(data) // 2:len(data) // 2 + 5000] = os.urandom(5000)
+        gz.write_bytes(bytes(data))
+        with self.assertRaises(portability.TransferError):
+            portability.unpack(gz, work)
+        zp = self.dir / "bad.zip"
+        with zipfile.ZipFile(zp, "w") as z:
+            z.writestr("manifest.json", "[1]")
+        with self.assertRaises(portability.TransferError):
+            portability.unpack(zp, work)
+
+    def test_restore_over_a_destroyed_database(self):
+        live = self.dir / "pv.sqlite"
+        live.write_bytes(os.urandom(100_000))
+        plain = self.dir / "in.sqlite"
+        shutil.copy(self.source, plain)
+        summary = portability.replace_live(live, plain)
+        self.assertTrue((self.dir / summary["kept_copy"]).exists())
+        self.assertEqual(energy_sums(live), energy_sums(self.source))
+
     def test_imports_a_wal_database_with_another_page_size(self):
         other = self.dir / "other.sqlite"
         src = sqlite3.connect(str(self.source))

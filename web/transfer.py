@@ -87,9 +87,11 @@ def export(request: Request):
     dest = Path(tmp.name) / f"pv-monitor-{date.today().isoformat()}.zip"
     try:
         portability.export_zip(owner_db(), dest)
-    except Exception:
+    except (sqlite3.Error, OSError, RuntimeError):
         tmp.cleanup()
-        raise
+        log.exception("export failed")
+        return JSONResponse({"detail": "Износът не успя (място на диска или повредена база). Подробности има в лога."},
+                            status_code=500)
     return FileResponse(dest, media_type="application/zip", filename=dest.name, background=BackgroundTask(tmp.cleanup))
 
 

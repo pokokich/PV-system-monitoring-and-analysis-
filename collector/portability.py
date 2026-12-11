@@ -20,6 +20,7 @@ import sqlite3
 import tempfile
 import time
 import zipfile
+import zlib
 from pathlib import Path
 
 from . import backup
@@ -127,7 +128,7 @@ def unpack(upload: Path, workdir: Path) -> Path:
         try:
             with zipfile.ZipFile(upload) as z:
                 manifest = json.loads(z.read(MANIFEST))
-                if manifest.get("format") != FORMAT:
+                if not isinstance(manifest, dict) or manifest.get("format") != FORMAT:
                     raise TransferError("Непознат формат на файла за внос.")
                 _need_space(workdir, z.getinfo(DB_NAME).file_size)
                 with z.open(DB_NAME) as src, open(out, "wb") as dst:
@@ -136,15 +137,17 @@ def unpack(upload: Path, workdir: Path) -> Path:
             if isinstance(exc, TransferError):
                 raise
             raise TransferError("Файлът не е износ от PV Monitor.") from None
+        except (zlib.error, EOFError):
+            raise TransferError("Файлът е повреден.") from None
     elif head.startswith(b"\x1f\x8b"):
+        _need_space(workdir, upload.stat().st_size * 4)   # the database packs about 4:1
         try:
             with gzip.open(upload) as src, open(out, "wb") as dst:
                 _copy_capped(src, dst)
-        except (OSError, EOFError) as exc:
-            if isinstance(exc, TransferError):
-                raise
+        except (gzip.BadGzipFile, EOFError, zlib.error):
             raise TransferError("Файлът е повреден.") from None
     elif head.startswith(b"SQLite format 3"):
+        _need_space(workdir, upload.stat().st_size)
         shutil.copy(upload, out)
     else:
         raise TransferError("Файлът не е износ от PV Monitor.")
@@ -189,6 +192,18 @@ def _keep_current(live: Path) -> Path:
     return keep
 
 
+def _copy_into(source: Path, live: Path) -> None:
+    conn = sqlite3.connect(str(live), timeout=60)
+    try:
+        src = sqlite3.connect(str(source))
+        try:
+            src.backup(conn)        # one step: readers see the old data or the new, never a mix
+        finally:
+            src.close()
+    finally:
+        conn.close()
+
+
 def replace_live(db_path: str | Path, source: Path) -> dict:
     """Replace the data of the live database with the database file `source` (a temporary file that is
     changed here); returns the summary."""
@@ -204,15 +219,16 @@ def replace_live(db_path: str | Path, source: Path) -> dict:
         conn.close()
     _prepare(source, page_size)
     keep = _keep_current(live)
-    conn = sqlite3.connect(str(live), timeout=60)
     try:
-        src = sqlite3.connect(str(source))
-        try:
-            src.backup(conn)        # one step: readers see the old data or the new, never a mix
-        finally:
-            src.close()
-    finally:
-        conn.close()
+        _copy_into(source, live)
+    except sqlite3.DatabaseError:
+        # the live file is not a database any more (its first page is gone); its copy is kept above,
+        # so empty it in place (same path and permissions) and copy again
+        with open(live, "wb"):
+            pass
+        for suffix in ("-wal", "-shm"):
+            Path(f"{live}{suffix}").unlink(missing_ok=True)
+        _copy_into(source, live)
     for old in sorted(live.parent.glob(f"{live.stem}.pre-import-*.sqlite"))[:-3]:   # keep the last three
         old.unlink()
         Path(f"{old}-wal").unlink(missing_ok=True)
