@@ -1,0 +1,40 @@
+graph LR
+  linkStyle default fill:#ffffff
+
+  subgraph diagram ["System Context View: PV Monitor"]
+    style diagram fill:#ffffff,stroke:#ffffff
+
+    1["<div style='font-weight: bold'>PV owner</div><div style='font-size: 70%; margin-top: 0px'>[Person]</div><div style='font-size: 80%; margin-top:10px'>Owns a Deye hybrid inverter<br />connected to Deye Cloud.<br />Installs PV Monitor on a<br />computer at home, enters<br />prices, costs and goals,<br />reads the dashboard.</div>"]
+    style 1 fill:#0b5394,stroke:#073a67,color:#ffffff
+    10["<div style='font-weight: bold'>PV Monitor</div><div style='font-size: 70%; margin-top: 0px'>[Software System]</div><div style='font-size: 80%; margin-top:10px'>Collects the owner's Deye<br />data, keeps it on the owner's<br />computer and turns it into<br />production, battery, grid,<br />economics, goals, health and<br />analysis pages. Reads only;<br />never changes a setting.</div>"]
+    style 10 fill:#1168bd,stroke:#0b4884,color:#ffffff
+    2["<div style='font-weight: bold'>Trusted viewer</div><div style='font-size: 70%; margin-top: 0px'>[Person]</div><div style='font-size: 80%; margin-top:10px'>Family member or installer<br />who gets the dashboard link<br />from the owner. Reads only.</div>"]
+    style 2 fill:#0b5394,stroke:#073a67,color:#ffffff
+    3["<div style='font-weight: bold'>Deye Cloud Open API</div><div style='font-size: 70%; margin-top: 0px'>[Software System]</div><div style='font-size: 80%; margin-top:10px'>Station and device data of<br />the owner's own system: live<br />values, 5-minute history (~90<br />days), daily totals, alarms.<br />eu1/us1 data centres.</div>"]
+    style 3 fill:#999999,stroke:#6b6b6b,color:#ffffff
+    4["<div style='font-weight: bold'>PVGIS (EU JRC)</div><div style='font-size: 70%; margin-top: 0px'>[Software System]</div><div style='font-size: 80%; margin-top:10px'>Expected monthly PV yield for<br />the location and each array.</div>"]
+    style 4 fill:#999999,stroke:#6b6b6b,color:#ffffff
+    5["<div style='font-weight: bold'>Open-Meteo</div><div style='font-size: 70%; margin-top: 0px'>[Software System]</div><div style='font-size: 80%; margin-top:10px'>Hourly irradiance and weather<br />for the location (history and<br />16-day forecast).</div>"]
+    style 5 fill:#999999,stroke:#6b6b6b,color:#ffffff
+    6["<div style='font-weight: bold'>GitHub</div><div style='font-size: 70%; margin-top: 0px'>[Software System]</div><div style='font-size: 80%; margin-top:10px'>Releases (desktop zips), GHCR<br />(Docker image), public API<br />for the latest version.</div>"]
+    style 6 fill:#999999,stroke:#6b6b6b,color:#ffffff
+    7["<div style='font-weight: bold'>Owner's language model</div><div style='font-size: 70%; margin-top: 0px'>[Software System]</div><div style='font-size: 80%; margin-top:10px'>Anthropic, any<br />OpenAI-compatible API, a<br />local Ollama / LM Studio, or<br />a CLI such as claude -p.<br />Chosen and paid by the owner.</div>"]
+    style 7 fill:#999999,stroke:#6b6b6b,color:#ffffff
+    8["<div style='font-weight: bold'>Alert channels</div><div style='font-size: 70%; margin-top: 0px'>[Software System]</div><div style='font-size: 80%; margin-top:10px'>Telegram, e-mail (SMTP) or<br />ntfy, configured by the<br />owner.</div>"]
+    style 8 fill:#999999,stroke:#6b6b6b,color:#ffffff
+    9["<div style='font-weight: bold'>Remote access service</div><div style='font-size: 70%; margin-top: 0px'>[Software System]</div><div style='font-size: 80%; margin-top:10px'>Tailscale Funnel or<br />Cloudflare Tunnel; outbound<br />only, no open router port.</div>"]
+    style 9 fill:#999999,stroke:#6b6b6b,color:#ffffff
+
+    1-. "<div>Sets up, reads, enters<br />prices, costs, goals</div><div style='font-size: 70%'></div>" .->10
+    2-. "<div>Reads the dashboard via the<br />shared link</div><div style='font-size: 70%'></div>" .->10
+    10-. "<div>Reads station and device<br />data, alarms</div><div style='font-size: 70%'>[HTTPS, JSON, read-only]</div>" .->3
+    10-. "<div>Reads expected yield</div><div style='font-size: 70%'>[HTTPS]</div>" .->4
+    10-. "<div>Reads irradiance and forecast</div><div style='font-size: 70%'>[HTTPS]</div>" .->5
+    10-. "<div>Checks the latest version</div><div style='font-size: 70%'>[HTTPS]</div>" .->6
+    10-. "<div>Sends a numbers-only summary<br />on request</div><div style='font-size: 70%'>[HTTPS or local process]</div>" .->7
+    10-. "<div>Sends alerts</div><div style='font-size: 70%'>[HTTPS / SMTP]</div>" .->8
+    9-. "<div>Forwards requests from<br />outside</div><div style='font-size: 70%'>[HTTPS]</div>" .->10
+    1-. "<div>Downloads the app or image</div><div style='font-size: 70%'></div>" .->6
+    2-. "<div>Opens the link</div><div style='font-size: 70%'>[HTTPS]</div>" .->9
+
+  end

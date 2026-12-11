@@ -15,3 +15,26 @@ jobs:
           python-version: "3.12"
       - run: pip install -r requirements-dev.txt
       - run: python -m unittest -v
+
+  # C4 model (ADR 0001): the DSL must be valid and the committed diagrams generated from it.
+  architecture:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Structurizr CLI
+        run: |
+          curl -sSL -o /tmp/structurizr-cli.zip "https://github.com/structurizr/cli/releases/download/${STRUCTURIZR_VERSION}/structurizr-cli.zip"
+          unzip -q /tmp/structurizr-cli.zip -d /tmp/structurizr-cli
+        env:
+          STRUCTURIZR_VERSION: v2025.11.09
+      - run: STRUCTURIZR_CLI=/tmp/structurizr-cli/structurizr.sh scripts/c4_export.sh
+      - name: Diagrams match the model
+        run: |
+          if [ -n "$(git status --porcelain -- docs/architecture/diagrams)" ]; then
+            git status --porcelain -- docs/architecture/diagrams
+            echo "Run scripts/c4_export.sh and commit the diagrams"; exit 1
+          fi

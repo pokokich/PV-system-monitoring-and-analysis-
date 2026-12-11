@@ -1,0 +1,73 @@
+graph LR
+  linkStyle default fill:#ffffff
+
+  subgraph diagram ["Container View: PV Monitor"]
+    style diagram fill:#ffffff,stroke:#ffffff
+
+    1["<div style='font-weight: bold'>PV owner</div><div style='font-size: 70%; margin-top: 0px'>[Person]</div><div style='font-size: 80%; margin-top:10px'>Owns a Deye hybrid inverter<br />connected to Deye Cloud.<br />Installs PV Monitor on a<br />computer at home, enters<br />prices, costs and goals,<br />reads the dashboard.</div>"]
+    style 1 fill:#0b5394,stroke:#073a67,color:#ffffff
+    3["<div style='font-weight: bold'>Deye Cloud Open API</div><div style='font-size: 70%; margin-top: 0px'>[Software System]</div><div style='font-size: 80%; margin-top:10px'>Station and device data of<br />the owner's own system: live<br />values, 5-minute history (~90<br />days), daily totals, alarms.<br />eu1/us1 data centres.</div>"]
+    style 3 fill:#999999,stroke:#6b6b6b,color:#ffffff
+    4["<div style='font-weight: bold'>PVGIS (EU JRC)</div><div style='font-size: 70%; margin-top: 0px'>[Software System]</div><div style='font-size: 80%; margin-top:10px'>Expected monthly PV yield for<br />the location and each array.</div>"]
+    style 4 fill:#999999,stroke:#6b6b6b,color:#ffffff
+    5["<div style='font-weight: bold'>Open-Meteo</div><div style='font-size: 70%; margin-top: 0px'>[Software System]</div><div style='font-size: 80%; margin-top:10px'>Hourly irradiance and weather<br />for the location (history and<br />16-day forecast).</div>"]
+    style 5 fill:#999999,stroke:#6b6b6b,color:#ffffff
+    6["<div style='font-weight: bold'>GitHub</div><div style='font-size: 70%; margin-top: 0px'>[Software System]</div><div style='font-size: 80%; margin-top:10px'>Releases (desktop zips), GHCR<br />(Docker image), public API<br />for the latest version.</div>"]
+    style 6 fill:#999999,stroke:#6b6b6b,color:#ffffff
+    7["<div style='font-weight: bold'>Owner's language model</div><div style='font-size: 70%; margin-top: 0px'>[Software System]</div><div style='font-size: 80%; margin-top:10px'>Anthropic, any<br />OpenAI-compatible API, a<br />local Ollama / LM Studio, or<br />a CLI such as claude -p.<br />Chosen and paid by the owner.</div>"]
+    style 7 fill:#999999,stroke:#6b6b6b,color:#ffffff
+    8["<div style='font-weight: bold'>Alert channels</div><div style='font-size: 70%; margin-top: 0px'>[Software System]</div><div style='font-size: 80%; margin-top:10px'>Telegram, e-mail (SMTP) or<br />ntfy, configured by the<br />owner.</div>"]
+    style 8 fill:#999999,stroke:#6b6b6b,color:#ffffff
+    9["<div style='font-weight: bold'>Remote access service</div><div style='font-size: 70%; margin-top: 0px'>[Software System]</div><div style='font-size: 80%; margin-top:10px'>Tailscale Funnel or<br />Cloudflare Tunnel; outbound<br />only, no open router port.</div>"]
+    style 9 fill:#999999,stroke:#6b6b6b,color:#ffffff
+
+    subgraph 10 ["PV Monitor"]
+      style 10 fill:#ffffff,stroke:#0b4884,color:#0b4884
+
+      11["<div style='font-weight: bold'>Dashboard UI</div><div style='font-size: 70%; margin-top: 0px'>[Container: HTML, JavaScript, ECharts, i18n dictionaries]</div><div style='font-size: 80%; margin-top:10px'>Pages in the owner's browser:<br />charts, KPI tiles with info,<br />setup wizard, settings forms.<br />BG / EN / DE.</div>"]
+      style 11 fill:#438dd5,stroke:#2e6295,color:#ffffff
+      15["<div style='font-weight: bold'>Dashboard web app</div><div style='font-size: 70%; margin-top: 0px'>[Container: Python 3.12, FastAPI, Uvicorn, Jinja2]</div><div style='font-size: 80%; margin-top:10px'>Serves the pages and a JSON<br />API over the database;<br />first-run setup; the only<br />writer of manual data<br />(settings, goals, invoices);<br />runs the AI analysis on<br />request.</div>"]
+      style 15 fill:#438dd5,stroke:#2e6295,color:#ffffff
+      32["<div style='font-weight: bold'>Collector</div><div style='font-size: 70%; margin-top: 0px'>[Container: Python 3.12, standard library (+ pdftotext for invoice PDFs)]</div><div style='font-size: 80%; margin-top:10px'>Signs in to Deye, backfills<br />station power for the whole<br />history and device points for<br />~90 days, polls every 5-7<br />minutes, reads alarms hourly,<br />integrates energy, fetches<br />benchmarks.</div>"]
+      style 32 fill:#438dd5,stroke:#2e6295,color:#ffffff
+      44["<div style='font-weight: bold'>Guard</div><div style='font-size: 70%; margin-top: 0px'>[Container: Python 3.12, standard library only]</div><div style='font-size: 80%; margin-top:10px'>Daily consistent backup of<br />the database with rotation;<br />alerts when data stops coming<br />or the dashboard is down.</div>"]
+      style 44 fill:#438dd5,stroke:#2e6295,color:#ffffff
+      48[("<div style='font-weight: bold'>Database</div><div style='font-size: 70%; margin-top: 0px'>[Container: SQLite (WAL)]</div><div style='font-size: 80%; margin-top:10px'>One file per installation:<br />raw payloads, 5-minute<br />frames, energy per 5 min /<br />hour / day, settings,<br />tariffs, costs, invoices,<br />goals, alarms, benchmarks,<br />analyses.</div>")]
+      style 48 fill:#438dd5,stroke:#2e6295,color:#ffffff
+      49["<div style='font-weight: bold'>Environment file (.env)</div><div style='font-size: 70%; margin-top: 0px'>[Container: dotenv file]</div><div style='font-size: 80%; margin-top:10px'>Optional settings for Docker<br />and the desktop app: Deye<br />access (DEYE_PASSWORD in<br />plain text or<br />DEYE_PASSWORD_SHA256),<br />WRITE_PASSWORD, LLM CLI<br />command, alert channels. Wins<br />over the secrets file.<br />Docker: the collector gets<br />the whole file, web and guard<br />only the variables listed in<br />docker-compose.yml; the<br />desktop app loads it for all<br />three.</div>"]
+      style 49 fill:#438dd5,stroke:#2e6295,color:#ffffff
+      50["<div style='font-weight: bold'>Secrets file</div><div style='font-size: 70%; margin-top: 0px'>[Container: JSON file, mode 0600]</div><div style='font-size: 80%; margin-top:10px'>Deye App ID/Secret, e-mail,<br />SHA-256 of the password, LLM<br />key. Readable by the owner's<br />user only; never in the<br />database or the logs.</div>"]
+      style 50 fill:#438dd5,stroke:#2e6295,color:#ffffff
+      51["<div style='font-weight: bold'>Backup folder</div><div style='font-size: 70%; margin-top: 0px'>[Container: Folder]</div><div style='font-size: 80%; margin-top:10px'>Daily copies of the database;<br />can be a synced folder or a<br />NAS share.</div>"]
+      style 51 fill:#438dd5,stroke:#2e6295,color:#ffffff
+      52["<div style='font-weight: bold'>Desktop shell</div><div style='font-size: 70%; margin-top: 0px'>[Container: Python, PyInstaller, pystray]</div><div style='font-size: 80%; margin-top:10px'>Mac/Windows app: runs the<br />collector, the guard and the<br />web app in one process, tray<br />icon, start at login, free<br />port 8088-8099, rotating log.</div>"]
+      style 52 fill:#438dd5,stroke:#2e6295,color:#ffffff
+    end
+
+    1-. "<div>Downloads the app or image</div><div style='font-size: 70%'></div>" .->6
+    1-. "<div>Uses</div><div style='font-size: 70%'>[HTTPS / HTTP on the LAN]</div>" .->11
+    9-. "<div>Forwards</div><div style='font-size: 70%'>[HTTP]</div>" .->15
+    11-. "<div>Loads pages, calls the JSON<br />API</div><div style='font-size: 70%'>[HTTP, JSON]</div>" .->15
+    15-. "<div>Reads all; writes only manual<br />data</div><div style='font-size: 70%'>[sqlite3]</div>" .->48
+    15-. "<div>Writes Deye access and LLM<br />key from setup</div><div style='font-size: 70%'>[file]</div>" .->50
+    15-. "<div>Tests the access entered in<br />setup</div><div style='font-size: 70%'>[HTTPS]</div>" .->3
+    15-. "<div>Runs an analysis</div><div style='font-size: 70%'>[HTTPS / subprocess]</div>" .->7
+    15-. "<div>Latest release</div><div style='font-size: 70%'>[HTTPS]</div>" .->6
+    32-. "<div>Reads Deye access</div><div style='font-size: 70%'>[file]</div>" .->50
+    32-. "<div>Polls and backfills</div><div style='font-size: 70%'>[HTTPS, read-only allowlist]</div>" .->3
+    32-. "<div>Monthly yield per array</div><div style='font-size: 70%'>[HTTPS]</div>" .->4
+    32-. "<div>Hourly irradiance</div><div style='font-size: 70%'>[HTTPS]</div>" .->5
+    32-. "<div>Writes measurements and<br />energy</div><div style='font-size: 70%'>[sqlite3, upserts]</div>" .->48
+    44-. "<div>Reads freshness, keeps its<br />status, backs up</div><div style='font-size: 70%'>[sqlite3]</div>" .->48
+    44-. "<div>Checks that Deye access<br />exists</div><div style='font-size: 70%'>[file]</div>" .->50
+    32-. "<div>Gets the whole file<br />(env_file)</div><div style='font-size: 70%'>[environment variables]</div>" .->49
+    15-. "<div>Gets the variables listed in<br />docker-compose.yml (desktop:<br />whole file)</div><div style='font-size: 70%'>[environment variables]</div>" .->49
+    44-. "<div>Gets the alert variables<br />listed in docker-compose.yml<br />(desktop: whole file)</div><div style='font-size: 70%'>[environment variables]</div>" .->49
+    44-. "<div>Writes daily copies</div><div style='font-size: 70%'>[file]</div>" .->51
+    44-. "<div>Checks /healthz</div><div style='font-size: 70%'>[HTTP]</div>" .->15
+    44-. "<div>Sends alerts</div><div style='font-size: 70%'>[HTTPS / SMTP]</div>" .->8
+    52-. "<div>Runs in a thread</div><div style='font-size: 70%'></div>" .->32
+    52-. "<div>Runs in a thread</div><div style='font-size: 70%'></div>" .->44
+    52-. "<div>Runs Uvicorn in a thread</div><div style='font-size: 70%'></div>" .->15
+
+  end

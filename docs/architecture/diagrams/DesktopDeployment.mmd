@@ -1,0 +1,61 @@
+graph LR
+  linkStyle default fill:#ffffff
+
+  subgraph diagram ["Deployment View: PV Monitor - Desktop"]
+    style diagram fill:#ffffff,stroke:#ffffff
+
+    subgraph 155 ["Owner's computer"]
+      style 155 fill:#ffffff,stroke:#444444,color:#444444
+
+      subgraph 156 ["PV Monitor app"]
+        style 156 fill:#ffffff,stroke:#444444,color:#444444
+
+        157["<div style='font-weight: bold'>Desktop shell</div><div style='font-size: 70%; margin-top: 0px'>[Container: Python, PyInstaller, pystray]</div><div style='font-size: 80%; margin-top:10px'>Mac/Windows app: runs the<br />collector, the guard and the<br />web app in one process, tray<br />icon, start at login, free<br />port 8088-8099, rotating log.</div>"]
+        style 157 fill:#438dd5,stroke:#2e6295,color:#ffffff
+        158["<div style='font-weight: bold'>Collector</div><div style='font-size: 70%; margin-top: 0px'>[Container: Python 3.12, standard library (+ pdftotext for invoice PDFs)]</div><div style='font-size: 80%; margin-top:10px'>Signs in to Deye, backfills<br />station power for the whole<br />history and device points for<br />~90 days, polls every 5-7<br />minutes, reads alarms hourly,<br />integrates energy, fetches<br />benchmarks.</div>"]
+        style 158 fill:#438dd5,stroke:#2e6295,color:#ffffff
+        160["<div style='font-weight: bold'>Guard</div><div style='font-size: 70%; margin-top: 0px'>[Container: Python 3.12, standard library only]</div><div style='font-size: 80%; margin-top:10px'>Daily consistent backup of<br />the database with rotation;<br />alerts when data stops coming<br />or the dashboard is down.</div>"]
+        style 160 fill:#438dd5,stroke:#2e6295,color:#ffffff
+        162["<div style='font-weight: bold'>Dashboard web app</div><div style='font-size: 70%; margin-top: 0px'>[Container: Python 3.12, FastAPI, Uvicorn, Jinja2]</div><div style='font-size: 80%; margin-top:10px'>Serves the pages and a JSON<br />API over the database;<br />first-run setup; the only<br />writer of manual data<br />(settings, goals, invoices);<br />runs the AI analysis on<br />request.</div>"]
+        style 162 fill:#438dd5,stroke:#2e6295,color:#ffffff
+      end
+
+      subgraph 165 ["Data folder"]
+        style 165 fill:#ffffff,stroke:#444444,color:#444444
+
+        166[("<div style='font-weight: bold'>Database</div><div style='font-size: 70%; margin-top: 0px'>[Container: SQLite (WAL)]</div><div style='font-size: 80%; margin-top:10px'>One file per installation:<br />raw payloads, 5-minute<br />frames, energy per 5 min /<br />hour / day, settings,<br />tariffs, costs, invoices,<br />goals, alarms, benchmarks,<br />analyses.</div>")]
+        style 166 fill:#438dd5,stroke:#2e6295,color:#ffffff
+        170["<div style='font-weight: bold'>Secrets file</div><div style='font-size: 70%; margin-top: 0px'>[Container: JSON file, mode 0600]</div><div style='font-size: 80%; margin-top:10px'>Deye App ID/Secret, e-mail,<br />SHA-256 of the password, LLM<br />key. Readable by the owner's<br />user only; never in the<br />database or the logs.</div>"]
+        style 170 fill:#438dd5,stroke:#2e6295,color:#ffffff
+        174["<div style='font-weight: bold'>Backup folder</div><div style='font-size: 70%; margin-top: 0px'>[Container: Folder]</div><div style='font-size: 80%; margin-top:10px'>Daily copies of the database;<br />can be a synced folder or a<br />NAS share.</div>"]
+        style 174 fill:#438dd5,stroke:#2e6295,color:#ffffff
+        176["<div style='font-weight: bold'>Environment file (.env)</div><div style='font-size: 70%; margin-top: 0px'>[Container: dotenv file]</div><div style='font-size: 80%; margin-top:10px'>Optional settings for Docker<br />and the desktop app: Deye<br />access (DEYE_PASSWORD in<br />plain text or<br />DEYE_PASSWORD_SHA256),<br />WRITE_PASSWORD, LLM CLI<br />command, alert channels. Wins<br />over the secrets file.<br />Docker: the collector gets<br />the whole file, web and guard<br />only the variables listed in<br />docker-compose.yml; the<br />desktop app loads it for all<br />three.</div>"]
+        style 176 fill:#438dd5,stroke:#2e6295,color:#ffffff
+      end
+
+      subgraph 180 ["Web browser"]
+        style 180 fill:#ffffff,stroke:#444444,color:#444444
+
+        181["<div style='font-weight: bold'>Dashboard UI</div><div style='font-size: 70%; margin-top: 0px'>[Container: HTML, JavaScript, ECharts, i18n dictionaries]</div><div style='font-size: 80%; margin-top:10px'>Pages in the owner's browser:<br />charts, KPI tiles with info,<br />setup wizard, settings forms.<br />BG / EN / DE.</div>"]
+        style 181 fill:#438dd5,stroke:#2e6295,color:#ffffff
+      end
+
+    end
+
+    157-. "<div>Runs in a thread</div><div style='font-size: 70%'></div>" .->158
+    157-. "<div>Runs in a thread</div><div style='font-size: 70%'></div>" .->160
+    157-. "<div>Runs Uvicorn in a thread</div><div style='font-size: 70%'></div>" .->162
+    160-. "<div>Checks /healthz</div><div style='font-size: 70%'>[HTTP]</div>" .->162
+    158-. "<div>Writes measurements and<br />energy</div><div style='font-size: 70%'>[sqlite3, upserts]</div>" .->166
+    160-. "<div>Reads freshness, keeps its<br />status, backs up</div><div style='font-size: 70%'>[sqlite3]</div>" .->166
+    162-. "<div>Reads all; writes only manual<br />data</div><div style='font-size: 70%'>[sqlite3]</div>" .->166
+    158-. "<div>Reads Deye access</div><div style='font-size: 70%'>[file]</div>" .->170
+    160-. "<div>Checks that Deye access<br />exists</div><div style='font-size: 70%'>[file]</div>" .->170
+    162-. "<div>Writes Deye access and LLM<br />key from setup</div><div style='font-size: 70%'>[file]</div>" .->170
+    160-. "<div>Writes daily copies</div><div style='font-size: 70%'>[file]</div>" .->174
+    158-. "<div>Gets the whole file<br />(env_file)</div><div style='font-size: 70%'>[environment variables]</div>" .->176
+    160-. "<div>Gets the alert variables<br />listed in docker-compose.yml<br />(desktop: whole file)</div><div style='font-size: 70%'>[environment variables]</div>" .->176
+    162-. "<div>Gets the variables listed in<br />docker-compose.yml (desktop:<br />whole file)</div><div style='font-size: 70%'>[environment variables]</div>" .->176
+    181-. "<div>Loads pages, calls the JSON<br />API</div><div style='font-size: 70%'>[HTTP, JSON]</div>" .->162
+
+  end
