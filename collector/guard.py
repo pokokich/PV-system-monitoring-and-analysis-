@@ -22,7 +22,7 @@ import urllib.request
 from datetime import datetime
 from pathlib import Path
 
-from . import appconf, backup, notify, secrets
+from . import appconf, backup, notify, portability, secrets
 from .db import connect, get_state, set_state
 
 log = logging.getLogger("guard")
@@ -160,6 +160,13 @@ class Guard:
                 set_state(self.conn, key, value)
         self.conn.commit()
         log.info("backup %s (%.1f MB), removed %d old", path, path.stat().st_size / 1e6, len(gone))
+        try:   # raw Deye answers older than RAW_KEEP_DAYS (default 365); a failure here is not a failed backup
+            pruned = portability.prune_raw(self.conn)
+            if pruned:
+                log.info("deleted %d raw Deye answers older than %d days", pruned, portability.raw_keep_days())
+        except Exception:
+            self.conn.rollback()
+            log.exception("deleting old raw Deye answers failed; trying again after the next backup")
         return path
 
     def web_problem(self, attempts: int = 4, pause_s: float = 15) -> dict | None:

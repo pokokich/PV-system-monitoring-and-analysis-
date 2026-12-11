@@ -192,6 +192,20 @@ Electricity invoices can be entered by hand (period, kWh day/night, amount) in *
 utility meter where Deye's grid measurement is incomplete. PDF upload currently recognises Electrohold (Bulgaria) invoices
 and needs `pdftotext` (included in the Docker image); parsers for other utilities are welcome as contributions.
 
+## Moving, export and restore
+
+*Settings → Data* has three things:
+
+- **Export** downloads one `.zip` with the whole history, invoices and settings. It never contains the Deye password,
+  App Secret or AI keys, so after importing on another computer go through the *Deye* step of the setup once.
+- **Import** takes such a `.zip` (or a daily copy `pv-YYYY-MM-DD.sqlite.gz`; a bare `pv.sqlite` also works, but copied without its `-wal` file it may miss the latest data) and replaces the current
+  data. Data from an older version is upgraded; data from a newer version is refused. The data it replaces is kept next to
+  the database as `pv.pre-import-<time>.sqlite` (the last three).
+- **Daily copies** lists the guard's backups; *Restore* goes back to one of them the same way.
+
+The raw Deye answers (kept only to check numbers) are deleted after `RAW_KEEP_DAYS` days (default 365, `0` keeps all);
+the calculated data stays. Import and restore are refused while the demo is shown.
+
 ## Troubleshooting
 
 - *The status line says "no Deye access yet"*: finish step 1 of the setup.

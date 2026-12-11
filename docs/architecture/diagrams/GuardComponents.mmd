@@ -10,44 +10,51 @@ graph LR
     subgraph 10 ["PV Monitor"]
       style 10 fill:#ffffff,stroke:#0b4884,color:#0b4884
 
-      subgraph 32 ["Collector"]
-        style 32 fill:#ffffff,stroke:#2e6295,color:#2e6295
+      subgraph 33 ["Collector"]
+        style 33 fill:#ffffff,stroke:#2e6295,color:#2e6295
 
-        38["<div style='font-weight: bold'>Database and migrations</div><div style='font-size: 70%; margin-top: 0px'>[Component: Python, sqlite3, SQL]</div><div style='font-size: 80%; margin-top:10px'>Opens SQLite in WAL mode,<br />applies migrations at start.</div>"]
-        style 38 fill:#85bbf0,stroke:#5d82a8,color:#000000
-        40["<div style='font-weight: bold'>Secrets</div><div style='font-size: 70%; margin-top: 0px'>[Component: Python]</div><div style='font-size: 80%; margin-top:10px'>Reads and writes the secrets<br />file (owner-only); keeps only<br />the SHA-256 of the Deye<br />password.</div>"]
-        style 40 fill:#85bbf0,stroke:#5d82a8,color:#000000
+        39["<div style='font-weight: bold'>Database and migrations</div><div style='font-size: 70%; margin-top: 0px'>[Component: Python, sqlite3, SQL]</div><div style='font-size: 80%; margin-top:10px'>Opens SQLite in WAL mode,<br />applies migrations at start.</div>"]
+        style 39 fill:#85bbf0,stroke:#5d82a8,color:#000000
+        41["<div style='font-weight: bold'>Secrets</div><div style='font-size: 70%; margin-top: 0px'>[Component: Python]</div><div style='font-size: 80%; margin-top:10px'>Reads and writes the secrets<br />file (owner-only); keeps only<br />the SHA-256 of the Deye<br />password.</div>"]
+        style 41 fill:#85bbf0,stroke:#5d82a8,color:#000000
       end
 
-      subgraph 44 ["Guard"]
-        style 44 fill:#ffffff,stroke:#2e6295,color:#2e6295
+      subgraph 45 ["Guard"]
+        style 45 fill:#ffffff,stroke:#2e6295,color:#2e6295
 
-        45["<div style='font-weight: bold'>Guard loop</div><div style='font-size: 70%; margin-top: 0px'>[Component: Python]</div><div style='font-size: 80%; margin-top:10px'>Checks every 5 minutes,<br />backup once a day after<br />BACKUP_HOUR.</div>"]
-        style 45 fill:#85bbf0,stroke:#5d82a8,color:#000000
-        46["<div style='font-weight: bold'>Backup</div><div style='font-size: 70%; margin-top: 0px'>[Component: Python, sqlite3]</div><div style='font-size: 80%; margin-top:10px'>SQLite online backup into the<br />backup folder, rotation.</div>"]
+        46["<div style='font-weight: bold'>Guard loop</div><div style='font-size: 70%; margin-top: 0px'>[Component: Python]</div><div style='font-size: 80%; margin-top:10px'>Checks every 5 minutes,<br />backup once a day after<br />BACKUP_HOUR.</div>"]
         style 46 fill:#85bbf0,stroke:#5d82a8,color:#000000
-        47["<div style='font-weight: bold'>Notifier</div><div style='font-size: 70%; margin-top: 0px'>[Component: Python, urllib, smtplib]</div><div style='font-size: 80%; margin-top:10px'>Sends alerts to the channels<br />that are configured.</div>"]
+        47["<div style='font-weight: bold'>Backup</div><div style='font-size: 70%; margin-top: 0px'>[Component: Python, sqlite3]</div><div style='font-size: 80%; margin-top:10px'>SQLite online backup into the<br />backup folder, rotation.</div>"]
         style 47 fill:#85bbf0,stroke:#5d82a8,color:#000000
+        48["<div style='font-weight: bold'>Data portability</div><div style='font-size: 70%; margin-top: 0px'>[Component: Python, sqlite3 backup API, zipfile]</div><div style='font-size: 80%; margin-top:10px'>Export to a zip without<br />secrets; import and restore<br />replace the live data in<br />place (a copy of the old data<br />is kept) and mark a new data<br />generation; deletes raw Deye<br />answers older than<br />RAW_KEEP_DAYS.</div>"]
+        style 48 fill:#85bbf0,stroke:#5d82a8,color:#000000
+        49["<div style='font-weight: bold'>Notifier</div><div style='font-size: 70%; margin-top: 0px'>[Component: Python, urllib, smtplib]</div><div style='font-size: 80%; margin-top:10px'>Sends alerts to the channels<br />that are configured.</div>"]
+        style 49 fill:#85bbf0,stroke:#5d82a8,color:#000000
       end
 
       15["<div style='font-weight: bold'>Dashboard web app</div><div style='font-size: 70%; margin-top: 0px'>[Container: Python 3.12, FastAPI, Uvicorn, Jinja2]</div><div style='font-size: 80%; margin-top:10px'>Serves the pages and a JSON<br />API over the database;<br />first-run setup; the only<br />writer of manual data<br />(settings, goals, invoices);<br />runs the AI analysis on<br />request.</div>"]
       style 15 fill:#438dd5,stroke:#2e6295,color:#ffffff
-      48[("<div style='font-weight: bold'>Database</div><div style='font-size: 70%; margin-top: 0px'>[Container: SQLite (WAL)]</div><div style='font-size: 80%; margin-top:10px'>One file per installation:<br />raw payloads, 5-minute<br />frames, energy per 5 min /<br />hour / day, settings,<br />tariffs, costs, invoices,<br />goals, alarms, benchmarks,<br />analyses.</div>")]
-      style 48 fill:#438dd5,stroke:#2e6295,color:#ffffff
-      51["<div style='font-weight: bold'>Backup folder</div><div style='font-size: 70%; margin-top: 0px'>[Container: Folder]</div><div style='font-size: 80%; margin-top:10px'>Daily copies of the database;<br />can be a synced folder or a<br />NAS share.</div>"]
-      style 51 fill:#438dd5,stroke:#2e6295,color:#ffffff
+      50[("<div style='font-weight: bold'>Database</div><div style='font-size: 70%; margin-top: 0px'>[Container: SQLite (WAL)]</div><div style='font-size: 80%; margin-top:10px'>One file per installation:<br />raw payloads, 5-minute<br />frames, energy per 5 min /<br />hour / day, settings,<br />tariffs, costs, invoices,<br />goals, alarms, benchmarks,<br />analyses.</div>")]
+      style 50 fill:#438dd5,stroke:#2e6295,color:#ffffff
+      53["<div style='font-weight: bold'>Backup folder</div><div style='font-size: 70%; margin-top: 0px'>[Container: Folder]</div><div style='font-size: 80%; margin-top:10px'>Daily copies of the database;<br />can be a synced folder or a<br />NAS share.</div>"]
+      style 53 fill:#438dd5,stroke:#2e6295,color:#ffffff
     end
 
-    38-. "<div>Migrations</div><div style='font-size: 70%'>[sqlite3]</div>" .->48
-    38-. "<div>Copy before a migration<br />(shared code)</div><div style='font-size: 70%'>[Python import]</div>" .->46
-    45-. "<div>Daily</div><div style='font-size: 70%'></div>" .->46
-    45-. "<div>On problems</div><div style='font-size: 70%'></div>" .->47
-    45-. "<div>GET /healthz</div><div style='font-size: 70%'>[HTTP]</div>" .->15
-    45-. "<div>Deye access present? (shared<br />code)</div><div style='font-size: 70%'>[Python import]</div>" .->40
-    45-. "<div>Freshness, status</div><div style='font-size: 70%'>[sqlite3]</div>" .->48
-    46-. "<div>Online backup</div><div style='font-size: 70%'>[sqlite3]</div>" .->48
-    46-. "<div>Writes copies</div><div style='font-size: 70%'>[file]</div>" .->51
-    47-. "<div>Sends</div><div style='font-size: 70%'>[HTTPS / SMTP]</div>" .->8
-    15-. "<div>Reads all; writes only manual<br />data</div><div style='font-size: 70%'>[sqlite3]</div>" .->48
+    39-. "<div>Migrations</div><div style='font-size: 70%'>[sqlite3]</div>" .->50
+    39-. "<div>Copy before a migration<br />(shared code)</div><div style='font-size: 70%'>[Python import]</div>" .->47
+    46-. "<div>Daily</div><div style='font-size: 70%'></div>" .->47
+    46-. "<div>On problems</div><div style='font-size: 70%'></div>" .->49
+    46-. "<div>GET /healthz</div><div style='font-size: 70%'>[HTTP]</div>" .->15
+    46-. "<div>Deye access present? (shared<br />code)</div><div style='font-size: 70%'>[Python import]</div>" .->41
+    46-. "<div>Freshness, status</div><div style='font-size: 70%'>[sqlite3]</div>" .->50
+    47-. "<div>Online backup</div><div style='font-size: 70%'>[sqlite3]</div>" .->50
+    47-. "<div>Writes copies</div><div style='font-size: 70%'>[file]</div>" .->53
+    46-. "<div>Prunes old raw answers after<br />the backup</div><div style='font-size: 70%'></div>" .->48
+    48-. "<div>Copies out; replaces the data<br />in place</div><div style='font-size: 70%'>[sqlite3 VACUUM INTO, backup API]</div>" .->50
+    48-. "<div>Reads a daily copy to restore</div><div style='font-size: 70%'>[file]</div>" .->53
+    48-. "<div>Migrates imported older data<br />(shared code)</div><div style='font-size: 70%'>[Python import]</div>" .->39
+    49-. "<div>Sends</div><div style='font-size: 70%'>[HTTPS / SMTP]</div>" .->8
+    15-. "<div>Reads all; writes manual<br />data; replaces all data on<br />import or restore</div><div style='font-size: 70%'>[sqlite3]</div>" .->50
+    15-. "<div>Reads daily copies to restore<br />one</div><div style='font-size: 70%'>[file, read-only in Docker]</div>" .->53
 
   end

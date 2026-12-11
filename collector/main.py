@@ -19,7 +19,7 @@ import threading
 import time
 from datetime import date, datetime, timedelta
 
-from . import appconf, energy, external, secrets, store
+from . import appconf, energy, external, portability, secrets, store
 from .db import MetricCache, connect, get_state, log_ingest, save_raw, set_state
 from .deye_client import DeyeApiError, DeyeClient, DeyeConfig, load_env
 
@@ -46,10 +46,15 @@ ALERT_EVERY_S = 3600              # inverter alarms are read once an hour (~720 
 MERGE_WINDOW_S = 90               # history point within this of a stored frame = same frame
 
 
+class DataReplaced(Exception):
+    """The owner imported data or restored a copy (Settings > Data): start again on the new data."""
+
+
 class Collector:
     def __init__(self):
         load_env()
         self.db = connect(os.environ.get("DB_PATH", "./data/pv.sqlite"))
+        self.gen = portability.generation(self.db)   # read before any id (station, metrics) is cached
         self.tz = appconf.timezone(self.db)
         self.client = DeyeClient(self._config())
         self.metrics = MetricCache(self.db)
@@ -78,9 +83,15 @@ class Collector:
                        error=str(exc)[:500])
             self.db.commit()
             raise
+        self.check_generation()            # never store an answer into data that replaced ours meanwhile
         save_raw(self.db, endpoint, request, resp)
         log_ingest(self.db, job, endpoint, "ok", duration_ms=int((time.monotonic() - t0) * 1000))
         return resp
+
+    def check_generation(self) -> None:
+        if portability.generation(self.db) != self.gen:
+            self.db.rollback()
+            raise DataReplaced()
 
     def today(self) -> date:
         return datetime.now(self.tz).date()
@@ -359,11 +370,19 @@ class Collector:
         page) is picked up at the next round; a computer that was off catches up through backfill."""
         stop = stop or threading.Event()
         stamp = self._secrets_stamp()
-        if not get_state(self.db, "backfill_done"):
-            self.backfill()
+        try:
+            self.check_generation()
+            if not get_state(self.db, "backfill_done"):
+                self.backfill()
+        except DataReplaced:
+            log.info("database replaced (import or restore); starting the collector again")
+            return
         base = int(os.environ.get("POLL_INTERVAL_SECONDS", "360"))
         while not stop.is_set():
             try:
+                # the owner imported data or restored a copy: start again on the new data
+                # (station, metric ids and backfill state all come from the database)
+                self.check_generation()
                 if self._secrets_stamp() != stamp:
                     stamp = self._secrets_stamp()
                     if not secrets.deye_ready():
@@ -374,6 +393,9 @@ class Collector:
                     self.discover()
                 self.tz = appconf.timezone(self.db)
                 self.poll()
+            except DataReplaced:
+                log.info("database replaced (import or restore); starting the collector again")
+                return
             except Exception:
                 log.exception("poll failed; retrying next round")
             # 5-7 minutes with a little jitter so polls don't lock onto the logger's phase
@@ -400,13 +422,19 @@ def run_forever(stop: threading.Event | None = None) -> None:
     while not stop.is_set():
         if not wait_for_access(stop):
             return
+        c = None
         try:
             c = Collector()
             c.discover()
             c.run(stop)
+        except DataReplaced:
+            log.info("database replaced (import or restore); starting the collector again")
         except Exception:
             log.exception("collector stopped; starting again in 5 minutes")
             stop.wait(300)
+        finally:
+            if c is not None:
+                c.db.close()
 
 
 def main() -> None:
