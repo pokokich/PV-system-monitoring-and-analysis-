@@ -52,12 +52,12 @@ workspace "PV Monitor" "Local-first monitoring and analysis for Deye solar syste
             }
 
             web = container "Dashboard web app" "Serves the pages and a JSON API over the database; first-run setup; the only writer of manual data (settings, goals, invoices); runs the AI analysis on request." "Python 3.12, FastAPI, Uvicorn, Jinja2" {
-                routes = component "Pages and JSON API" "All routes: 11 pages and ~37 API endpoints, /healthz." "FastAPI" {
+                routes = component "Pages and JSON API" "11 pages, /healthz and the read API; setup, settings, demo and update routers are mounted here (about 48 /api routes in all). Opens the database at start, which also applies migrations." "FastAPI" {
                     properties {
                         "code" "web/app.py"
                     }
                 }
-                writeguard = component "Write guard" "Every POST/PUT/PATCH/DELETE must come from the dashboard's own origin; optional WRITE_PASSWORD." "Python" {
+                writeguard = component "Write guard" "Every POST/PUT/PATCH/DELETE from a browser page must come from the dashboard's own origin (requests without Origin/Referer, e.g. curl on the same machine, pass); optional WRITE_PASSWORD." "Python" {
                     properties {
                         "code" "web/security.py"
                     }
@@ -134,13 +134,13 @@ workspace "PV Monitor" "Local-first monitoring and analysis for Deye solar syste
                 }
             }
 
-            collector = container "Collector" "Signs in to Deye, backfills all history Deye still has, polls every 5-7 minutes, reads alarms hourly, integrates energy, fetches benchmarks." "Python 3.12, standard library only" {
-                loop = component "Collector loop" "Discovery, backfill of gaps, polling with jitter, hourly alarms and benchmarks." "Python" {
+            collector = container "Collector" "Signs in to Deye, backfills station power for the whole history and device points for ~90 days, polls every 5-7 minutes, reads alarms hourly, integrates energy, fetches benchmarks." "Python 3.12, standard library (+ pdftotext for invoice PDFs)" {
+                loop = component "Collector loop" "Discovery, backfill of gaps, polling with jitter, hourly alarms and benchmarks; CLI commands (check, import-invoices, external) and the one-off probe." "Python" {
                     properties {
                         "code" "collector/main.py,collector/probe.py"
                     }
                 }
-                deyeclient = component "Deye client" "Token, throttling, retries. Allowlist of monitoring endpoints; /order, /strategy, /config/update refused before any request." "Python, urllib" {
+                deyeclient = component "Deye client" "Token, throttling, retries. Allowlist of monitoring and read-only config endpoints; /order, /strategy, /device/register, /config/update refused before any request." "Python, urllib" {
                     properties {
                         "code" "collector/deye_client.py"
                     }
@@ -180,7 +180,7 @@ workspace "PV Monitor" "Local-first monitoring and analysis for Deye solar syste
                         "code" "collector/check.py"
                     }
                 }
-                invoices = component "Invoice parser" "Electrohold household invoice PDFs to invoice rows." "Python" {
+                invoices = component "Invoice parser" "Electrohold household invoice PDFs to invoice rows." "Python, pdftotext (poppler)" {
                     properties {
                         "code" "collector/invoices.py"
                     }
@@ -211,6 +211,7 @@ workspace "PV Monitor" "Local-first monitoring and analysis for Deye solar syste
             }
 
             db = container "Database" "One file per installation: raw payloads, 5-minute frames, energy per 5 min / hour / day, settings, tariffs, costs, invoices, goals, alarms, benchmarks, analyses." "SQLite (WAL)" "Database"
+            envfile = container "Environment file (.env)" "Optional settings for Docker and the desktop app: Deye access (DEYE_PASSWORD in plain text or DEYE_PASSWORD_SHA256), WRITE_PASSWORD, LLM CLI command, alert channels. Always wins over the secrets file." "dotenv file" "File"
             secretsfile = container "Secrets file" "Deye App ID/Secret, e-mail, SHA-256 of the password, LLM key. Readable by the owner's user only; never in the database or the logs." "JSON file, mode 0600" "File"
             backups = container "Backup folder" "Daily copies of the database; can be a synced folder or a NAS share." "Folder" "File"
             shell = container "Desktop shell" "Mac/Windows app: runs the collector, the guard and the web app in one process, tray icon, start at login, free port 8088-8099, rotating log." "Python, PyInstaller, pystray" {
@@ -247,7 +248,11 @@ workspace "PV Monitor" "Local-first monitoring and analysis for Deye solar syste
         pvmon.collector -> pvgis "Monthly yield per array" "HTTPS"
         pvmon.collector -> meteo "Hourly irradiance" "HTTPS"
         pvmon.collector -> pvmon.db "Writes measurements and energy" "sqlite3, upserts"
-        pvmon.guard -> pvmon.db "Reads freshness, backs up" "sqlite3 backup API"
+        pvmon.guard -> pvmon.db "Reads freshness, keeps its status, backs up" "sqlite3"
+        pvmon.guard -> pvmon.secretsfile "Checks that Deye access exists" "file"
+        pvmon.collector -> pvmon.envfile "Reads settings" "file"
+        pvmon.web -> pvmon.envfile "Reads settings" "file"
+        pvmon.guard -> pvmon.envfile "Reads alert settings" "file"
         pvmon.guard -> pvmon.backups "Writes daily copies" "file"
         pvmon.guard -> pvmon.web "Checks /healthz" "HTTP"
         pvmon.guard -> alerts "Sends alerts" "HTTPS / SMTP"
@@ -289,6 +294,9 @@ workspace "PV Monitor" "Local-first monitoring and analysis for Deye solar syste
         pvmon.web.llmadapter -> pvmon.collector.secretsmod "Reads the key"
         pvmon.web.llmadapter -> llm "Calls" "HTTPS / subprocess"
         pvmon.web.demo -> pvmon.collector.demogen "Builds the example database"
+        pvmon.web.routes -> pvmon.collector.dbmod "Opens the database, applies migrations"
+        pvmon.web.routes -> pvmon.guard.guardloop "Reads the monitoring status"
+        pvmon.web.analysis -> pvmon.web.settingswriter "Stores the analysis"
         pvmon.web.updates -> github "GET latest release" "HTTPS"
         pvmon.web.settingswriter -> pvmon.db "Manual data only" "sqlite3 + authorizer"
         pvmon.web.datamodel -> pvmon.db "Reads" "sqlite3"
@@ -313,11 +321,16 @@ workspace "PV Monitor" "Local-first monitoring and analysis for Deye solar syste
         pvmon.collector.secretsmod -> pvmon.secretsfile "Reads / writes" "file"
         pvmon.collector.check -> pvmon.db "Compares totals" "sqlite3"
         pvmon.collector.demogen -> pvmon.collector.energy "Rolls up demo energy"
+        pvmon.collector.loop -> pvmon.collector.check "CLI: check"
+        pvmon.collector.loop -> pvmon.collector.invoices "CLI: import-invoices"
+        pvmon.collector.dbmod -> pvmon.guard.backup "Copy before a migration"
 
         # Components: guard
         pvmon.guard.guardloop -> pvmon.guard.backup "Daily"
         pvmon.guard.guardloop -> pvmon.guard.notify "On problems"
         pvmon.guard.guardloop -> pvmon.web "GET /healthz" "HTTP"
+        pvmon.guard.guardloop -> pvmon.collector.secretsmod "Deye access present?"
+        pvmon.guard.guardloop -> pvmon.db "Freshness, status" "sqlite3"
         pvmon.guard.backup -> pvmon.db "Online backup" "sqlite3"
         pvmon.guard.backup -> pvmon.backups "Writes copies" "file"
         pvmon.guard.notify -> alerts "Sends" "HTTPS / SMTP"
@@ -335,6 +348,7 @@ workspace "PV Monitor" "Local-first monitoring and analysis for Deye solar syste
                     containerInstance pvmon.db
                     containerInstance pvmon.secretsfile
                     containerInstance pvmon.backups
+                    containerInstance pvmon.envfile
                 }
                 deploymentNode "Web browser" "" "Any modern browser, 127.0.0.1 only by default" {
                     containerInstance pvmon.browser
@@ -344,7 +358,7 @@ workspace "PV Monitor" "Local-first monitoring and analysis for Deye solar syste
 
         dockerEnv = deploymentEnvironment "Docker" {
             deploymentNode "Always-on host" "" "Linux / NAS / Raspberry Pi 4-5 / Mac, Docker Compose v2" {
-                deploymentNode "collector" "" "Docker container, ghcr.io/pokokich/pvmon" {
+                deploymentNode "collector" "" "Docker container, built locally (pvmon) or PV_IMAGE=ghcr.io/pokokich/pvmon" {
                     containerInstance pvmon.collector
                 }
                 deploymentNode "web" "" "Docker container, port WEB_PORT (8088)" {
@@ -356,6 +370,9 @@ workspace "PV Monitor" "Local-first monitoring and analysis for Deye solar syste
                 deploymentNode "./data volume" "" "Bind mount" {
                     containerInstance pvmon.db
                     containerInstance pvmon.secretsfile
+                }
+                deploymentNode "Compose folder" "" "Host folder with docker-compose.yml" {
+                    containerInstance pvmon.envfile
                 }
                 deploymentNode "BACKUP_DIR" "" "Bind mount, synced folder or NAS share" {
                     containerInstance pvmon.backups

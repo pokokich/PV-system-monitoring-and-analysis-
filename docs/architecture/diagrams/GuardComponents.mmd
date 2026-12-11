@@ -23,18 +23,26 @@ graph LR
 
       15["<div style='font-weight: bold'>Dashboard web app</div><div style='font-size: 70%; margin-top: 0px'>[Container: Python 3.12, FastAPI, Uvicorn, Jinja2]</div><div style='font-size: 80%; margin-top:10px'>Serves the pages and a JSON<br />API over the database;<br />first-run setup; the only<br />writer of manual data<br />(settings, goals, invoices);<br />runs the AI analysis on<br />request.</div>"]
       style 15 fill:#438dd5,stroke:#2e6295,color:#ffffff
+      32["<div style='font-weight: bold'>Collector</div><div style='font-size: 70%; margin-top: 0px'>[Container: Python 3.12, standard library (+ pdftotext for invoice PDFs)]</div><div style='font-size: 80%; margin-top:10px'>Signs in to Deye, backfills<br />station power for the whole<br />history and device points for<br />~90 days, polls every 5-7<br />minutes, reads alarms hourly,<br />integrates energy, fetches<br />benchmarks.</div>"]
+      style 32 fill:#438dd5,stroke:#2e6295,color:#ffffff
       48[("<div style='font-weight: bold'>Database</div><div style='font-size: 70%; margin-top: 0px'>[Container: SQLite (WAL)]</div><div style='font-size: 80%; margin-top:10px'>One file per installation:<br />raw payloads, 5-minute<br />frames, energy per 5 min /<br />hour / day, settings,<br />tariffs, costs, invoices,<br />goals, alarms, benchmarks,<br />analyses.</div>")]
       style 48 fill:#438dd5,stroke:#2e6295,color:#ffffff
-      50["<div style='font-weight: bold'>Backup folder</div><div style='font-size: 70%; margin-top: 0px'>[Container: Folder]</div><div style='font-size: 80%; margin-top:10px'>Daily copies of the database;<br />can be a synced folder or a<br />NAS share.</div>"]
-      style 50 fill:#438dd5,stroke:#2e6295,color:#ffffff
+      51["<div style='font-weight: bold'>Backup folder</div><div style='font-size: 70%; margin-top: 0px'>[Container: Folder]</div><div style='font-size: 80%; margin-top:10px'>Daily copies of the database;<br />can be a synced folder or a<br />NAS share.</div>"]
+      style 51 fill:#438dd5,stroke:#2e6295,color:#ffffff
     end
 
+    15-. "<div>Parses invoice PDFs</div><div style='font-size: 70%'></div>" .->32
+    15-. "<div>Reads the monitoring status</div><div style='font-size: 70%'></div>" .->45
+    32-. "<div>Copy before a migration</div><div style='font-size: 70%'></div>" .->46
     45-. "<div>Daily</div><div style='font-size: 70%'></div>" .->46
     45-. "<div>On problems</div><div style='font-size: 70%'></div>" .->47
     45-. "<div>GET /healthz</div><div style='font-size: 70%'>[HTTP]</div>" .->15
+    45-. "<div>Deye access present?</div><div style='font-size: 70%'></div>" .->32
+    45-. "<div>Freshness, status</div><div style='font-size: 70%'>[sqlite3]</div>" .->48
     46-. "<div>Online backup</div><div style='font-size: 70%'>[sqlite3]</div>" .->48
-    46-. "<div>Writes copies</div><div style='font-size: 70%'>[file]</div>" .->50
+    46-. "<div>Writes copies</div><div style='font-size: 70%'>[file]</div>" .->51
     47-. "<div>Sends</div><div style='font-size: 70%'>[HTTPS / SMTP]</div>" .->8
     15-. "<div>Reads all; writes only manual<br />data</div><div style='font-size: 70%'>[sqlite3]</div>" .->48
+    32-. "<div>Writes measurements and<br />energy</div><div style='font-size: 70%'>[sqlite3, upserts]</div>" .->48
 
   end

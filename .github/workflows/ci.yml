@@ -33,4 +33,8 @@ jobs:
           STRUCTURIZR_VERSION: v2025.11.09
       - run: STRUCTURIZR_CLI=/tmp/structurizr-cli/structurizr.sh scripts/c4_export.sh
       - name: Diagrams match the model
-        run: git diff --exit-code -- docs/architecture/diagrams || (echo "Run scripts/c4_export.sh and commit the diagrams" && exit 1)
+        run: |
+          if [ -n "$(git status --porcelain -- docs/architecture/diagrams)" ]; then
+            git status --porcelain -- docs/architecture/diagrams
+            echo "Run scripts/c4_export.sh and commit the diagrams"; exit 1
+          fi

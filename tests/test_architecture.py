@@ -33,7 +33,7 @@ class ArchitectureMatchesCode(unittest.TestCase):
     def test_every_module_is_in_one_component(self):
         paths = code_paths()
         for package in ("collector", "web", "desktop"):
-            for module in sorted((ROOT / package).glob("*.py")):
+            for module in sorted((ROOT / package).rglob("*.py")):
                 if module.name in NOT_COMPONENTS:
                     continue
                 rel = module.relative_to(ROOT).as_posix()
@@ -48,8 +48,9 @@ class ArchitectureMatchesCode(unittest.TestCase):
 
     def test_diagram_page_has_every_view(self):
         dsl = (ARCH / "workspace.dsl").read_text(encoding="utf-8")
-        keys = re.findall(r'^\s*(?:systemContext|container|component|deployment)\s+[^"\n]*?(?:"[^"]*"\s+)?"(\w+)"\s+"',
+        keys = re.findall(r'^\s*(?:systemContext|container|component|deployment)\s+[^"\n]*?(?:"[^"]*"\s+)?"(\w+)"[\s"{]',
                           dsl, re.M)
+        self.assertEqual(len(keys), 8)
         page = (ARCH / "diagrams" / "README.md").read_text(encoding="utf-8")
         for key in keys:
             self.assertTrue((ARCH / "diagrams" / f"{key}.mmd").exists(), key)

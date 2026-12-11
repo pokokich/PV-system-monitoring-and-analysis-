@@ -17,7 +17,7 @@ The road from the current version to 1.0.0 is in [`../roadmap-1.0.md`](../roadma
 ## The system in five sentences
 
 1. One installation serves one owner and one Deye station, on the owner's own computer ([ADR 2](adr/0002-local-first-no-hosting.md)).
-2. The **collector** reads the Deye Cloud Open API through an allowlist of monitoring endpoints ([ADR 3](adr/0003-read-only-towards-deye.md)), backfills what Deye still keeps (~90 days of 5-minute data) and polls every 5–7 minutes.
+2. The **collector** reads the Deye Cloud Open API through an allowlist of monitoring endpoints ([ADR 3](adr/0003-read-only-towards-deye.md)), backfills station power for the whole history and device details for the ~90 days Deye keeps them, then polls every 5–7 minutes.
 3. Everything is stored in **one SQLite file**; credentials are in a separate owner-only secrets file ([ADR 4](adr/0004-sqlite-single-file-per-installation.md)).
 4. The **dashboard web app** (FastAPI) computes KPIs, goals, payback, billing, health and alarms from a per-day model and serves pages in BG / EN / DE; it writes only manual data.
 5. The **guard** backs the database up daily and raises alerts; the **desktop shell** runs all three in one process, Docker runs them as three containers.
@@ -129,15 +129,15 @@ sequenceDiagram
     C->>D: POST /station/list, /station/device
     L->>DB: last stored frame
     alt gap since the last frame (first run, computer was off)
-        loop windows of 30 days (station) / 5 points (device), up to ~90 days back
+        loop station power in 30-day windows (whole history), device points 5 at a time (~90 days back)
             L->>C: history request
             C->>D: /station/history/power, /device/history
             L->>S: upsert frames
         end
     end
     loop every 5-7 minutes (with jitter)
-        L->>C: latest station + device data
-        C->>D: /station/latest, /device/latest
+        L->>C: latest device data, station power since the last frame
+        C->>D: /device/latest, /station/history/power
         L->>S: upsert frame, integrate 5-min energy, roll up hour and day
         S->>DB: write
     end
@@ -164,8 +164,8 @@ sequenceDiagram
     W->>D: sign in, list stations
     D-->>W: token, stations
     W->>F: save access (owner-only file)
-    W->>DB: station name, location, kWp, start date
-    Note over W,DB: the collector sees the access within a minute and starts the backfill
+    W->>DB: station coordinates (unless the owner entered them)
+    Note over W,DB: the collector sees the access within a minute, stores the station and starts the backfill
     O->>B: steps 3-7 installation, costs, tariff, goals, AI (each can be skipped)
     B->>W: POST each step
     W->>DB: dated records via the settings writer (authorizer: manual tables only)

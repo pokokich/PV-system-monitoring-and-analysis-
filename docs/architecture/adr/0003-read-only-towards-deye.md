@@ -13,7 +13,8 @@ tool that could change them would be a safety risk and would need trust it canno
 
 ## Decision
 
-The Deye client allows only monitoring endpoints. `/order/*`, `/strategy/*`, `/device/register` and
+The Deye client allows only monitoring endpoints and the read-only config reads (`/config/battery`,
+`/config/system`, `/config/tou`). `/order/*`, `/strategy/*`, `/device/register` and
 `/config/update` are refused in code before any network request (`collector/deye_client.py`), with a
 test. Owners are told to grant their Deye application monitoring permissions only. The Deye MCP server
 and Deye "AI skills" are not used.
