@@ -115,8 +115,7 @@ class Portability(Base):
         plain = self.dir / "in.sqlite"
         shutil.copy(self.source, plain)
         for i in range(5):
-            portability.replace_live(live, plain)
-            time.sleep(1.05)
+            portability.replace_live(live, plain)     # several in the same second: names must not collide
         self.assertEqual(len(list(self.dir.glob("pv.pre-import-*.sqlite"))), 3)
 
     def test_refuses_other_files(self):
@@ -157,6 +156,35 @@ class Portability(Base):
         self.assertEqual(conn.execute("SELECT max(version) FROM schema_version").fetchone()[0], portability.latest_schema())
         conn.close()
 
+    def test_restore_over_a_damaged_database(self):
+        live = self.dir / "pv.sqlite"
+        shutil.copy(self.source, live)
+        with open(live, "r+b") as f:          # wreck the middle of the file
+            f.seek(live.stat().st_size // 2)
+            f.write(b"\xff" * 200_000)
+        plain = self.dir / "in.sqlite"
+        shutil.copy(self.source, plain)
+        summary = portability.replace_live(live, plain)
+        self.assertTrue((self.dir / summary["kept_copy"]).exists())
+        conn = sqlite3.connect(str(live))
+        self.assertEqual(conn.execute("PRAGMA integrity_check").fetchone()[0], "ok")
+        conn.close()
+        self.assertEqual(energy_sums(live), energy_sums(self.source))
+
+    def test_imports_a_wal_database_with_another_page_size(self):
+        other = self.dir / "other.sqlite"
+        src = sqlite3.connect(str(self.source))
+        src.execute("VACUUM INTO ?", (str(other),))
+        src.close()
+        conn = sqlite3.connect(str(other))
+        conn.execute("PRAGMA page_size = 8192")
+        conn.execute("VACUUM")
+        conn.execute("PRAGMA journal_mode = WAL")
+        conn.close()
+        live = self.empty_db()
+        portability.replace_live(live, other)
+        self.assertEqual(energy_sums(live), energy_sums(self.source))
+
     def test_prune_raw(self):
         conn = connect(self.dir / "pv.sqlite")
         now = time.time()
@@ -178,6 +206,7 @@ class CollectorRestartsOnNewData(Base):
         live = self.empty_db()
         c = main.Collector.__new__(main.Collector)
         c.db = connect(live)
+        c.gen = portability.generation(c.db)
         c._secrets_stamp = lambda: 1
         calls = []
 
@@ -256,6 +285,20 @@ class TransferApi(Base):
         self.assertIn("PV Monitor", res.json()["detail"])
         self.assertEqual(self.client.post("/api/data/import", content=b"").status_code, 400)
         self.assertEqual(self.client.post("/api/data/restore", json={"name": "x"}).status_code, 400)
+
+    def test_export_in_demo_gives_the_owners_data(self):
+        with mock.patch("web.demo._real", str(self.live)), mock.patch.object(self.data, "DB_PATH", str(self.dir / "nothing.sqlite")):
+            res = self.client.get("/api/data/export")
+        self.assertEqual(res.status_code, 200)
+        with zipfile.ZipFile(io.BytesIO(res.content)) as z:
+            self.assertEqual(json.loads(z.read("manifest.json"))["station"], "Demo")
+
+    def test_export_needs_the_write_password(self):
+        with mock.patch.dict(os.environ, {"WRITE_PASSWORD": "pw"}):
+            res = self.client.get("/api/data/export")
+            self.assertEqual(res.status_code, 401)
+            self.assertEqual(res.json()["code"], "password_required")
+            self.assertEqual(self.client.get("/api/data/export", headers={"x-write-password": "pw"}).status_code, 200)
 
     def test_refused_in_demo(self):
         with mock.patch("web.demo.active", return_value=True):

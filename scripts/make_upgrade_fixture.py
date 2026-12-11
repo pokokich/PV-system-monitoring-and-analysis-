@@ -4,7 +4,7 @@
     python scripts/make_upgrade_fixture.py v0.2.2
 
 Writes tests/upgrade/<tag>/: pv.sqlite.gz (the schema of that release, filled with demo data), secrets.json
-in that release's format, a .env and expected.json (row counts and energy sums that the upgrade must keep).
+in that release's format, env (installed as .env) and expected.json (row counts and energy sums that the upgrade must keep).
 The schema comes from the release itself: its migrations run in a git worktree of the tag. The data is the
 current demo generator's (made-up, never a real installation), trimmed to keep the file small.
 Add a fixture for every release that changes the schema (migrations/) or the secrets format.
@@ -102,11 +102,11 @@ def main(tag: str) -> None:
         with open(db, "rb") as f, gzip.GzipFile(out / "pv.sqlite.gz", "wb", mtime=0) as g:
             shutil.copyfileobj(f, g)
     secrets = dict(SECRETS_V1)
-    if tag >= "v0.2":
+    if tuple(int(x) for x in tag.lstrip("v").split(".")) >= (0, 2):
         from collector.secrets import sha256
         secrets["DEYE_PASSWORD_SHA256"] = sha256(secrets.pop("DEYE_PASSWORD"))
     (out / "secrets.json").write_text(json.dumps(secrets, indent=1) + "\n", encoding="utf-8")
-    (out / ".env").write_text("# made-up settings of the fixture installation\nSTALE_MINUTES=45\nBACKUP_HOUR=3\n",
+    (out / "env").write_text("# made-up settings of the fixture installation\nSTALE_MINUTES=45\nBACKUP_HOUR=3\n",
                               encoding="utf-8")
     print(out, (out / "pv.sqlite.gz").stat().st_size, "bytes")
 

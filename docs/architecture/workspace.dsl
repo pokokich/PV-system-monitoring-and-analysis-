@@ -131,7 +131,7 @@ workspace "PV Monitor" "Local-first monitoring and analysis for Deye solar syste
                         "code" "web/demo.py"
                     }
                 }
-                transfer = component "Data transfer API" "Settings > Data: download of the export, upload for import (up to 4 GB), restore of a daily copy, storage figures; import and restore refused while the demo is shown." "FastAPI" {
+                transfer = component "Data transfer API" "Settings > Data: download of the export (needs WRITE_PASSWORD when set; always the owner's data), upload for import (up to 4 GB), restore of a daily copy, storage figures; import and restore refused while the demo is shown; work runs in a worker thread." "FastAPI" {
                     properties {
                         "code" "web/transfer.py"
                     }

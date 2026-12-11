@@ -198,7 +198,7 @@ and needs `pdftotext` (included in the Docker image); parsers for other utilitie
 
 - **Export** downloads one `.zip` with the whole history, invoices and settings. It never contains the Deye password,
   App Secret or AI keys, so after importing on another computer go through the *Deye* step of the setup once.
-- **Import** takes such a `.zip` (or a daily copy `pv-YYYY-MM-DD.sqlite.gz`, or a `pv.sqlite`) and replaces the current
+- **Import** takes such a `.zip` (or a daily copy `pv-YYYY-MM-DD.sqlite.gz`; a bare `pv.sqlite` also works, but copied without its `-wal` file it may miss the latest data) and replaces the current
   data. Data from an older version is upgraded; data from a newer version is refused. The data it replaces is kept next to
   the database as `pv.pre-import-<time>.sqlite` (the last three).
 - **Daily copies** lists the guard's backups; *Restore* goes back to one of them the same way.

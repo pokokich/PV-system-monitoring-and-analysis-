@@ -1,0 +1,3 @@
+# made-up settings of the fixture installation
+STALE_MINUTES=45
+BACKUP_HOUR=3

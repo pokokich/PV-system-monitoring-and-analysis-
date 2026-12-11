@@ -134,14 +134,14 @@
   <div class="grid2">
     <div class="card">
       <div class="card-head"><h2>Дневни копия</h2></div>
-      <p class="subtitle">Копие се прави всеки ден след 03:00 (пазят се 7 дневни, 8 седмични и 12 месечни). Възстановяването заменя текущите данни със състоянието от този ден.</p>
+      <p class="subtitle" id="backup-hint"></p>
       <div class="table-wrap"><table class="data" id="backup-table"></table></div>
       <p class="form-error" id="restore-error" role="alert"></p>
     </div>
     <div class="card">
       <div class="card-head"><h2>Място</h2></div>
       <div class="ro-list" id="storage"></div>
-      <p class="field-hint">Суровите отговори от Deye служат само за проверка при съмнение в числата. Изчислените данни остават и след като старите отговори се изтрият. Срокът се сменя с RAW_KEEP_DAYS в .env (0 = пази всичко).</p>
+      <p class="field-hint">Суровите отговори от Deye служат само за проверка при съмнение в числата. Изчислените данни остават и след като старите отговори се изтрият; файлът на базата не се смалява, а освободеното място се ползва за нови данни. Срокът се сменя с RAW_KEEP_DAYS в .env (0 = пази всичко).</p>
     </div>
   </div>
 </section>
@@ -446,6 +446,8 @@ async function loadData() {
   $("data-demo").innerHTML = demo ? `<p class="warn-box">Сега гледаш демото. Вносът и възстановяването работят само с твоите данни: излез от демото от горната лента.</p>` : "";
   $("import-file").disabled = demo;
   $("import-drop").classList.toggle("muted", demo);
+  const hh = String(st.backup_hour).padStart(2, "0");
+  $("backup-hint").textContent = `Копие се прави всеки ден след ${hh}:00 (пазят се 7 дневни, 8 седмични и 12 месечни). Възстановяването заменя текущите данни със състоянието от този ден.`;
   const s = st.storage;
   $("storage").innerHTML = `<div><span>Размер на базата</span><span>${MB(s.db_bytes)}</span></div>
     <div><span>Сурови отговори от Deye</span><span>${PV.num(s.raw_rows, 0)}</span></div>
@@ -454,11 +456,11 @@ async function loadData() {
   const rows = st.backups.map((b) => `<tr><td>${PV.fmtDate(b.day)}</td><td>${MB(b.bytes)}</td>
     <td><button type="button" data-restore="${PV.esc(b.name)}" ${demo ? "disabled" : ""}>Възстанови</button></td></tr>`).join("");
   $("backup-table").innerHTML = `<thead><tr><th>Ден</th><th>Размер</th><th></th></tr></thead><tbody>${rows ||
-    '<tr><td colspan="3" class="muted">Още няма копия. Първото се прави след 03:00.</td></tr>'}</tbody>`;
+    `<tr><td colspan="3" class="muted">Още няма копия. Първото се прави след ${hh}:00.</td></tr>`}</tbody>`;
   document.querySelectorAll("[data-restore]").forEach((b) => b.onclick = () => restoreCopy(b.dataset.restore, b));
 }
 function showImported(r) {
-  $("import-result").innerHTML = `<p class="ok-box">Данните са заменени. Колекторът продължава с тях до минута-две.</p>
+  $("import-result").innerHTML = `<p class="ok-box">Данните са заменени. Колекторът продължава с тях до няколко минути.</p>
     <dl><dt>Система</dt><dd translate="no">${PV.esc(r.station || "–")}</dd><dt>Дни с данни</dt><dd>${PV.num(r.days, 0)}</dd>
     <dt>От</dt><dd>${PV.fmtDate(r.first_day)}</dd><dt>До</dt><dd>${PV.fmtDate(r.last_day)}</dd>
     <dt>Старите данни</dt><dd translate="no">${PV.esc(r.kept_copy)}</dd></dl>`;
@@ -482,6 +484,12 @@ async function restoreCopy(name, btn) {
   try { showImported(await send("POST", "data/restore", { name })); loadData(); }
   catch (err) { $("restore-error").textContent = err.message; btn.disabled = false; }
 }
+$("export").addEventListener("click", async (e) => {
+  // with WRITE_PASSWORD the export needs the password: a POST lets the page ask for it once, then the link works
+  e.preventDefault();
+  try { await send("POST", "data/unlock", {}); location.href = "/api/data/export"; }
+  catch (err) { $("import-result").innerHTML = `<p class="form-error" role="alert">${PV.esc(err.message)}</p>`; }
+});
 const importDrop = $("import-drop");
 $("import-file").addEventListener("change", (e) => { if (e.target.files[0]) importFile(e.target.files[0]); e.target.value = ""; });
 ["dragenter", "dragover"].forEach((ev) => importDrop.addEventListener(ev, (e) => { e.preventDefault(); importDrop.classList.add("over"); }));

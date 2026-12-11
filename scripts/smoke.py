@@ -65,7 +65,8 @@ def main() -> int:
             failures.append(f"{method} {path}: HTTP {status}")
         elif want_json and "json" not in ctype:
             failures.append(f"{method} {path}: not JSON ({ctype})")
-        print(f"ok  {method} {path}")
+        else:
+            print(f"ok  {method} {path}")
         return raw
 
     health = wait_ready(base, args.wait)

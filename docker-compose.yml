@@ -32,6 +32,8 @@ services:
       LLM_BASE_URL: ${LLM_BASE_URL:-}
       LLM_CLI_COMMAND: ${LLM_CLI_COMMAND:-}
       BACKUP_PATH: /backups          # Settings → Data lists the daily copies to restore from
+      BACKUP_HOUR: ${BACKUP_HOUR:-3}  # shown in Settings → Data
+      RAW_KEEP_DAYS: ${RAW_KEEP_DAYS:-365}
     volumes:
       - ./data:/data
       - "${BACKUP_DIR:-./backups}:/backups:ro"

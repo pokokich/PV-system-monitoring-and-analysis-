@@ -30,7 +30,7 @@ def install(fixture: Path, tmp: Path) -> Path:
     with gzip.open(fixture / "pv.sqlite.gz") as src, open(db, "wb") as dst:
         shutil.copyfileobj(src, dst)
     shutil.copy(fixture / "secrets.json", tmp / "secrets.json")
-    shutil.copy(fixture / ".env", tmp / ".env")
+    shutil.copy(fixture / "env", tmp / ".env")   # stored as "env": .gitignore keeps every .env out of git
     return db
 
 

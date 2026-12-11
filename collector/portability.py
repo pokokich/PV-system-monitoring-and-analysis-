@@ -32,6 +32,7 @@ DB_NAME = "pv.sqlite"
 GENERATION_KEY = "data_generation"
 RAW_KEEP_DAYS_DEFAULT = 365
 REQUIRED_TABLES = ("schema_version", "station", "station_frame", "energy_daily", "app_setting")
+MAX_DB_BYTES = 16 * 1024 ** 3      # an unpacked database above this is refused (a zip bomb, not a PV history)
 
 
 class TransferError(ValueError):
@@ -100,6 +101,23 @@ def check_database(path: Path) -> dict:
             "station": station[0] if station else None}
 
 
+def _copy_capped(src, dst) -> None:
+    total = 0
+    while True:
+        chunk = src.read(1024 * 1024)
+        if not chunk:
+            return
+        total += len(chunk)
+        if total > MAX_DB_BYTES:
+            raise TransferError("Файлът е твърде голям за база на PV Monitor.")
+        dst.write(chunk)
+
+
+def _need_space(folder: Path, size: int) -> None:
+    if shutil.disk_usage(folder).free < size + 256 * 1024 ** 2:
+        raise TransferError("Няма достатъчно свободно място на диска.")
+
+
 def unpack(upload: Path, workdir: Path) -> Path:
     """The database inside an export zip, a daily copy (.sqlite.gz) or a plain .sqlite file."""
     with upload.open("rb") as f:
@@ -111,15 +129,21 @@ def unpack(upload: Path, workdir: Path) -> Path:
                 manifest = json.loads(z.read(MANIFEST))
                 if manifest.get("format") != FORMAT:
                     raise TransferError("Непознат формат на файла за внос.")
+                _need_space(workdir, z.getinfo(DB_NAME).file_size)
                 with z.open(DB_NAME) as src, open(out, "wb") as dst:
-                    shutil.copyfileobj(src, dst, 1024 * 1024)
+                    _copy_capped(src, dst)
         except (KeyError, zipfile.BadZipFile, ValueError) as exc:
             if isinstance(exc, TransferError):
                 raise
             raise TransferError("Файлът не е износ от PV Monitor.") from None
     elif head.startswith(b"\x1f\x8b"):
-        with gzip.open(upload) as src, open(out, "wb") as dst:
-            shutil.copyfileobj(src, dst, 1024 * 1024)
+        try:
+            with gzip.open(upload) as src, open(out, "wb") as dst:
+                _copy_capped(src, dst)
+        except (OSError, EOFError) as exc:
+            if isinstance(exc, TransferError):
+                raise
+            raise TransferError("Файлът е повреден.") from None
     elif head.startswith(b"SQLite format 3"):
         shutil.copy(upload, out)
     else:
@@ -127,32 +151,71 @@ def unpack(upload: Path, workdir: Path) -> Path:
     return out
 
 
+def _prepare(source: Path, page_size: int) -> None:
+    """Bring the incoming database to this version (migrations) and mark a new data generation, in its
+    temporary place, so the live database changes in one step and only to data that is complete."""
+    src = sqlite3.connect(str(source))
+    try:
+        src.execute("PRAGMA journal_mode = DELETE")     # a copied WAL database cannot change its page size
+        if src.execute("PRAGMA page_size").fetchone()[0] != page_size:
+            src.execute(f"PRAGMA page_size = {int(page_size)}")
+            src.execute("VACUUM")
+    finally:
+        src.close()
+    conn = connect(source)
+    try:
+        set_state(conn, GENERATION_KEY, str(time.time_ns()))
+        conn.commit()
+        conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    finally:
+        conn.close()
+
+
+def _keep_current(live: Path) -> Path:
+    """A copy of the data about to be replaced. A damaged database cannot be VACUUMed; then a plain
+    copy of its files is kept, so a restore still works exactly when it is needed most."""
+    keep = live.with_name(f"{live.stem}.pre-import-{time.time_ns()}.sqlite")
+    try:
+        conn = sqlite3.connect(str(live), timeout=60)
+        try:
+            conn.execute("VACUUM INTO ?", (str(keep),))
+        finally:
+            conn.close()
+    except sqlite3.DatabaseError:
+        keep.unlink(missing_ok=True)
+        shutil.copy2(live, keep)
+        if Path(f"{live}-wal").exists():
+            shutil.copy2(f"{live}-wal", f"{keep}-wal")
+    return keep
+
+
 def replace_live(db_path: str | Path, source: Path) -> dict:
-    """Replace the data of the live database with the database file `source`; returns the summary."""
+    """Replace the data of the live database with the database file `source` (a temporary file that is
+    changed here); returns the summary."""
     summary = check_database(source)
     live = Path(db_path)
-    keep = live.with_name(f"{live.stem}.pre-import-{int(time.time())}.sqlite")
+    _need_space(live.parent, source.stat().st_size + live.stat().st_size)
     conn = sqlite3.connect(str(live), timeout=60)
     try:
-        conn.execute("VACUUM INTO ?", (str(keep),))
+        page_size = conn.execute("PRAGMA page_size").fetchone()[0]
+    except sqlite3.DatabaseError:
+        page_size = 4096
+    finally:
+        conn.close()
+    _prepare(source, page_size)
+    keep = _keep_current(live)
+    conn = sqlite3.connect(str(live), timeout=60)
+    try:
         src = sqlite3.connect(str(source))
         try:
-            if src.execute("PRAGMA page_size").fetchone()[0] != conn.execute("PRAGMA page_size").fetchone()[0]:
-                src.execute(f"PRAGMA page_size = {conn.execute('PRAGMA page_size').fetchone()[0]}")
-                src.execute("VACUUM")
-            src.backup(conn)
+            src.backup(conn)        # one step: readers see the old data or the new, never a mix
         finally:
             src.close()
     finally:
         conn.close()
     for old in sorted(live.parent.glob(f"{live.stem}.pre-import-*.sqlite"))[:-3]:   # keep the last three
         old.unlink()
-    conn = connect(live)            # migrations, when the data came from an older version
-    try:
-        set_state(conn, GENERATION_KEY, str(time.time_ns()))
-        conn.commit()
-    finally:
-        conn.close()
+        Path(f"{old}-wal").unlink(missing_ok=True)
     summary["kept_copy"] = keep.name
     return summary
 
