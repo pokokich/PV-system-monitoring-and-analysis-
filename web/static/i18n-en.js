@@ -1,6 +1,13 @@
 /* English for the Bulgarian text of the dashboard, used by web/static/i18n.js.
    Keys are the Bulgarian strings with numbers replaced by {0}, {1}...; scripts/i18n-collect.js lists missing ones. */
 window.I18N_EN = {
+"Последни данни сега: PV {0} kW, SOC {1}%": "Latest data now: PV {0} kW, SOC {1}%",
+"Последни данни преди {0} мин: PV {1} kW, SOC {2}%. Провери колектора.": "Latest data {0} min ago: PV {1} kW, SOC {2}%. Check the collector.",
+"Последни данни преди {0} мин: PV {1} kW, SOC {2}%": "Latest data {0} min ago: PV {1} kW, SOC {2}%",
+"{0}% от {1} kWh": "{0}% of {1} kWh",
+"заряд": "charge",
+"разряд": "discharge",
+"батерия": "battery",
 "Има нова версия": "New version available",
 "% от времето в месеца; дълго на {0}% ускорява стареенето на LFP, а на минимума значи, че батерията не стига": "% of the time in the month; long periods at {0}% accelerate LFP ageing, and time at the minimum means the battery falls short",
 "% от деня с интегрирани интервали": "% of the day with integrated intervals",

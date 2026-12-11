@@ -22,14 +22,15 @@ const PV = (() => {
   const compact = (v) => {
     if (v === null || v === undefined) return "–";
     const a = Math.abs(v);
-    if (a >= 1e6) return num(v / 1e6, 1) + (LOCALE === "en-GB" ? "M" : " млн");
-    if (a >= 1e4) return num(v / 1e3, 1) + (LOCALE === "en-GB" ? "k" : " хил");
+    if (a >= 1e6) return num(v / 1e6, 1) + ({ "en-GB": "M", "de-DE": " Mio." }[LOCALE] || " млн");
+    if (a >= 1e4) return num(v / 1e3, 1) + ({ "en-GB": "k", "de-DE": " Tsd." }[LOCALE] || " хил");
     return num(v, a >= 100 ? 0 : 1);
   };
   const fmtDate = (iso) => { if (!iso) return "–"; const [y, m, d] = iso.split("-"); return d ? `${d}.${m}.${y}` : `${m}.${y}`; };
   const hhmm = (h) => { if (h === null || h === undefined) return "–"; const m = Math.round(h * 60); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`; };
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const MONTHS = LOCALE === "en-GB" ? ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+    : LOCALE === "de-DE" ? ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"]
     : ["яну", "фев", "мар", "апр", "май", "юни", "юли", "авг", "сеп", "окт", "ное", "дек"];
   const label = (x) => {
     if (/^\d{4}-\d{2}$/.test(x)) return `${MONTHS[+x.slice(5) - 1]} ${x.slice(2, 4)}`;
@@ -192,7 +193,8 @@ const PV = (() => {
     const k = String(label || "");
     const e = I[k] || I[k.replace(/,\s*\d{4}$/, "")];
     const ccy = document.documentElement.dataset.ccy || "€";   // the texts are written with "€"
-    return e ? (typeof I18N !== "undefined" && I18N.en ? e.en : e.bg).map((s) => s.split("€").join(ccy)) : null;
+    const L = typeof I18N !== "undefined" ? I18N.lang : "bg";
+    return e ? (L === "de" ? e.de || e.en : L === "en" ? e.en : e.bg).map((s) => s.split("€").join(ccy)) : null;
   }
   let pop = null, popFor = null, pinned = false, hideTimer = 0;
   function infoButton(label, info) {
@@ -226,13 +228,13 @@ const PV = (() => {
       window.addEventListener("resize", () => { if (popFor) place(popFor); });
     }
     if (popFor && popFor !== btn) popFor.setAttribute("aria-expanded", "false");
-    const en = typeof I18N !== "undefined" && I18N.en;
+    const en = typeof I18N !== "undefined" && I18N.en, de = typeof I18N !== "undefined" && I18N.de;
     const [what, how, good] = info;
     const title = typeof I18N !== "undefined" ? I18N.t(label) : label;
     pop.setAttribute("aria-label", title);
     pop.innerHTML = `<b class="info-title">${esc(title)}</b><p>${esc(what)}</p>` +
-      (how ? `<p><span>${en ? "How it is counted" : "Как се смята"}</span>${esc(how)}</p>` : "") +
-      (good ? `<p><span>${en ? "How to read it" : "Как да го четеш"}</span>${esc(good)}</p>` : "");
+      (how ? `<p><span>${de ? "Wie es berechnet wird" : en ? "How it is counted" : "Как се смята"}</span>${esc(how)}</p>` : "") +
+      (good ? `<p><span>${de ? "Wie man es liest" : en ? "How to read it" : "Как да го четеш"}</span>${esc(good)}</p>` : "");
     popFor = btn; btn.setAttribute("aria-expanded", "true"); btn.setAttribute("aria-controls", "info-pop");
     pop.hidden = false; place(btn);
   }
@@ -454,11 +456,10 @@ const PV = (() => {
 
   // language switch: Bulgarian is the source, English comes from web/static/i18n-en.js
   function initLang() {
-    const btn = document.getElementById("lang-toggle");
-    if (!btn || typeof I18N === "undefined") return;
-    btn.querySelector("span").textContent = I18N.en ? "Български" : "English";
-    btn.setAttribute("lang", I18N.en ? "bg" : "en");
-    btn.addEventListener("click", () => I18N.set(I18N.en ? "bg" : "en"));
+    const sel = document.getElementById("lang-select");
+    if (!sel || typeof I18N === "undefined") return;
+    sel.value = I18N.lang;
+    sel.addEventListener("change", () => I18N.set(sel.value));
   }
 
   // ------------------------------------------------------------ shell: menu drawer, data freshness, page sections
@@ -495,6 +496,7 @@ const PV = (() => {
   // last station frame on every page: green up to 15 min, amber up to 60, red above (the collector polls every 5-7 min)
   async function live() {
     const els = document.querySelectorAll("[data-live]");
+    const tr = typeof I18N !== "undefined" ? I18N.t : (x) => x;
     if (!els.length) return;
     let cls = "down", text = "няма данни", long = "Няма данни от колектора", sys = null;
     try {
@@ -510,7 +512,7 @@ const PV = (() => {
     } catch (e) { /* keep "няма данни" */ }
     els.forEach((el) => {
       el.classList.remove("ok", "stale", "down"); el.classList.add(cls);
-      el.querySelector(".live-text").textContent = text; el.title = long;
+      el.querySelector(".live-text").textContent = text; el.title = tr(long);
     });
     // guard checks (backup, alerts, disk, errors from Deye): one line under the live status while something is wrong
     document.querySelectorAll("[data-sys]").forEach((el) => {
@@ -518,8 +520,8 @@ const PV = (() => {
       el.hidden = !probs.length;
       if (!probs.length) return;
       el.className = `sys-alert ${sys.level}`;
-      el.querySelector(".sys-text").textContent = probs.length === 1 ? probs[0].text : `${probs[0].text} (+${probs.length - 1})`;
-      el.title = probs.map((p) => p.text).join("\n");
+      el.querySelector(".sys-text").textContent = probs.length === 1 ? tr(probs[0].text) : `${tr(probs[0].text)} (+${probs.length - 1})`;
+      el.title = probs.map((p) => tr(p.text)).join("\n");
     });
   }
 
