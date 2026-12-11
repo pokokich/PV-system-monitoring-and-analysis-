@@ -137,7 +137,7 @@ def unpack(upload: Path, workdir: Path) -> Path:
             if isinstance(exc, TransferError):
                 raise
             raise TransferError("Файлът не е износ от PV Monitor.") from None
-        except (zlib.error, EOFError):
+        except (zlib.error, EOFError, NotImplementedError, RuntimeError):   # damaged, other compression, encrypted
             raise TransferError("Файлът е повреден.") from None
     elif head.startswith(b"\x1f\x8b"):
         _need_space(workdir, upload.stat().st_size * 4)   # the database packs about 4:1
@@ -221,7 +221,9 @@ def replace_live(db_path: str | Path, source: Path) -> dict:
     keep = _keep_current(live)
     try:
         _copy_into(source, live)
-    except sqlite3.DatabaseError:
+    except sqlite3.DatabaseError as exc:
+        if getattr(exc, "sqlite_errorcode", None) not in (sqlite3.SQLITE_NOTADB, sqlite3.SQLITE_CORRUPT):
+            raise                   # disk full, I/O error...: never empty a healthy database
         # the live file is not a database any more (its first page is gone); its copy is kept above,
         # so empty it in place (same path and permissions) and copy again
         with open(live, "wb"):
