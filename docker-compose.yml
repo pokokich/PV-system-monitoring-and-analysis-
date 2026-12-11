@@ -31,8 +31,10 @@ services:
       LLM_MODEL: ${LLM_MODEL:-}
       LLM_BASE_URL: ${LLM_BASE_URL:-}
       LLM_CLI_COMMAND: ${LLM_CLI_COMMAND:-}
+      BACKUP_PATH: /backups          # Settings → Data lists the daily copies to restore from
     volumes:
       - ./data:/data
+      - "${BACKUP_DIR:-./backups}:/backups:ro"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8088/healthz', timeout=10)"]
       interval: 2m
@@ -55,6 +57,7 @@ services:
       BACKUP_PATH: /backups
       BACKUP_HOUR: ${BACKUP_HOUR:-3}
       STALE_MINUTES: ${STALE_MINUTES:-45}
+      RAW_KEEP_DAYS: ${RAW_KEEP_DAYS:-365}
       ALERT_REPEAT_HOURS: ${ALERT_REPEAT_HOURS:-12}
       WEB_HEALTH_URL: http://web:8088/healthz
       TUNNEL_PUBLIC_URL: ${TUNNEL_PUBLIC_URL:-}

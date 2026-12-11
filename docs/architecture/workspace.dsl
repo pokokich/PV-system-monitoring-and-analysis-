@@ -131,6 +131,11 @@ workspace "PV Monitor" "Local-first monitoring and analysis for Deye solar syste
                         "code" "web/demo.py"
                     }
                 }
+                transfer = component "Data transfer API" "Settings > Data: download of the export, upload for import (up to 4 GB), restore of a daily copy, storage figures; import and restore refused while the demo is shown." "FastAPI" {
+                    properties {
+                        "code" "web/transfer.py"
+                    }
+                }
                 updates = component "Update check" "One anonymous GET of the latest release every 12 hours; off with PVMON_UPDATE_CHECK=0." "Python, urllib" {
                     properties {
                         "code" "web/updates.py"
@@ -196,7 +201,7 @@ workspace "PV Monitor" "Local-first monitoring and analysis for Deye solar syste
                 }
             }
 
-            guard = container "Guard" "Daily consistent backup of the database with rotation; alerts when data stops coming or the dashboard is down." "Python 3.12, standard library only" {
+            guard = container "Guard" "Daily consistent backup of the database with rotation and pruning of old raw answers; alerts when data stops coming or the dashboard is down." "Python 3.12, standard library only" {
                 guardloop = component "Guard loop" "Checks every 5 minutes, backup once a day after BACKUP_HOUR." "Python" {
                     properties {
                         "code" "collector/guard.py"
@@ -205,6 +210,11 @@ workspace "PV Monitor" "Local-first monitoring and analysis for Deye solar syste
                 backup = component "Backup" "SQLite online backup into the backup folder, rotation." "Python, sqlite3" {
                     properties {
                         "code" "collector/backup.py"
+                    }
+                }
+                portability = component "Data portability" "Export to a zip without secrets; import and restore replace the live data in place (a copy of the old data is kept) and mark a new data generation; deletes raw Deye answers older than RAW_KEEP_DAYS." "Python, sqlite3 backup API, zipfile" {
+                    properties {
+                        "code" "collector/portability.py"
                     }
                 }
                 notify = component "Notifier" "Sends alerts to the channels that are configured." "Python, urllib, smtplib" {
@@ -242,7 +252,7 @@ workspace "PV Monitor" "Local-first monitoring and analysis for Deye solar syste
         viewer -> remote "Opens the link" "HTTPS"
         remote -> pvmon.web "Forwards" "HTTP"
         pvmon.browser -> pvmon.web "Loads pages, calls the JSON API" "HTTP, JSON"
-        pvmon.web -> pvmon.db "Reads all; writes only manual data" "sqlite3"
+        pvmon.web -> pvmon.db "Reads all; writes manual data; replaces all data on import or restore" "sqlite3"
         pvmon.web -> pvmon.secretsfile "Writes Deye access and LLM key from setup" "file"
         pvmon.web -> deye "Tests the access entered in setup" "HTTPS"
         pvmon.web -> llm "Runs an analysis" "HTTPS / subprocess"
@@ -258,6 +268,7 @@ workspace "PV Monitor" "Local-first monitoring and analysis for Deye solar syste
         pvmon.web -> pvmon.envfile "Gets the variables listed in docker-compose.yml (desktop: whole file)" "environment variables"
         pvmon.guard -> pvmon.envfile "Gets the alert variables listed in docker-compose.yml (desktop: whole file)" "environment variables"
         pvmon.guard -> pvmon.backups "Writes daily copies" "file"
+        pvmon.web -> pvmon.backups "Reads daily copies to restore one" "file, read-only in Docker"
         pvmon.guard -> pvmon.web "Checks /healthz" "HTTP"
         pvmon.guard -> alerts "Sends alerts" "HTTPS / SMTP"
         pvmon.shell -> pvmon.collector "Runs in a thread"
@@ -280,6 +291,8 @@ workspace "PV Monitor" "Local-first monitoring and analysis for Deye solar syste
         pvmon.web.routes -> pvmon.web.analysis "Analysis"
         pvmon.web.routes -> pvmon.web.demo "Starts / stops demo"
         pvmon.web.routes -> pvmon.web.updates "Version line"
+        pvmon.web.routes -> pvmon.web.transfer "Export, import, restore"
+        pvmon.web.transfer -> pvmon.guard.portability "Export, import, restore (shared code)" "Python import"
         pvmon.web.admin -> pvmon.web.settingswriter "Writes records"
         pvmon.web.admin -> pvmon.collector.invoices "Parses invoice PDFs (shared code)" "Python import"
         pvmon.web.setup -> pvmon.web.settingswriter "Saves settings"
@@ -337,6 +350,11 @@ workspace "PV Monitor" "Local-first monitoring and analysis for Deye solar syste
         pvmon.guard.guardloop -> pvmon.db "Freshness, status" "sqlite3"
         pvmon.guard.backup -> pvmon.db "Online backup" "sqlite3"
         pvmon.guard.backup -> pvmon.backups "Writes copies" "file"
+        pvmon.guard.guardloop -> pvmon.guard.portability "Prunes old raw answers after the backup"
+        pvmon.guard.portability -> pvmon.db "Copies out; replaces the data in place" "sqlite3 VACUUM INTO, backup API"
+        pvmon.guard.portability -> pvmon.backups "Reads a daily copy to restore" "file"
+        pvmon.guard.portability -> pvmon.collector.dbmod "Migrates imported older data (shared code)" "Python import"
+        pvmon.collector.loop -> pvmon.guard.portability "Data generation: starts again after an import (shared code)" "Python import"
         pvmon.guard.notify -> alerts "Sends" "HTTPS / SMTP"
 
         # Deployment
@@ -402,12 +420,12 @@ workspace "PV Monitor" "Local-first monitoring and analysis for Deye solar syste
         }
         component pvmon.web "WebComponents" "Level 3: the dashboard web app." {
             include *
-            include pvmon.browser.ui_pages pvmon.collector.invoices pvmon.collector.secretsmod pvmon.collector.deyeclient pvmon.collector.appconf pvmon.collector.demogen pvmon.collector.dbmod pvmon.guard.guardloop
+            include pvmon.browser.ui_pages pvmon.guard.portability pvmon.collector.invoices pvmon.collector.secretsmod pvmon.collector.deyeclient pvmon.collector.appconf pvmon.collector.demogen pvmon.collector.dbmod pvmon.guard.guardloop
             autoLayout lr
         }
         component pvmon.collector "CollectorComponents" "Level 3: the collector." {
             include *
-            include pvmon.guard.backup
+            include pvmon.guard.backup pvmon.guard.portability
             autoLayout lr
         }
         component pvmon.guard "GuardComponents" "Level 3: the guard." {

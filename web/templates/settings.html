@@ -40,7 +40,7 @@
 
 <nav class="set-nav" aria-label="Раздели">
   <a href="/setup">Обща информация, Deye, AI →</a><a href="#invoices">Фактури за ток</a><a href="#system">Панели и батерия</a><a href="#prices">Цени на тока</a>
-  <a href="#money">Инвестиция и разходи</a><a href="#params">Модели и параметри</a><a href="#inverter">Инвертор</a><a href="/goals">Цели и сценарии →</a>
+  <a href="#money">Инвестиция и разходи</a><a href="#params">Модели и параметри</a><a href="#inverter">Инвертор</a><a href="#data">Данни</a><a href="/goals">Цели и сценарии →</a>
 </nav>
 
 <section class="set" id="invoices">
@@ -109,6 +109,41 @@
   <h1>Инвертор (само четене)</h1>
   <p class="lead">Настройките, които колекторът чете от Deye. Сменят се само от приложението Deye; тук се виждат, за да е ясно с какво работи системата.</p>
   <div id="device"></div>
+</section>
+
+<section class="set" id="data">
+  <h1>Данни: износ, внос, копия</h1>
+  <p class="lead">Цялата история е в един файл на този компютър. Оттук я изнасяш, пренасяш на друг компютър или връщаш към дневно копие.</p>
+  <div id="data-demo"></div>
+  <div class="grid2">
+    <div class="card">
+      <div class="card-head"><h2>Износ на всички данни</h2></div>
+      <p class="subtitle">Един файл (.zip) с цялата история, фактурите и настройките на системата. Паролата за Deye и ключовете за AI не влизат в него: на друг компютър стъпката „Deye“ от първоначалната настройка се минава отново.</p>
+      <p><a class="btn primary" id="export" href="/api/data/export" download style="text-decoration:none;display:inline-block">Изтегли файла</a></p>
+    </div>
+    <div class="card">
+      <div class="card-head"><h2>Внос на данни</h2></div>
+      <p class="subtitle">Файл от „Изтегли файла“ (.zip) или дневно копие (.sqlite.gz). Заменя текущите данни; те остават до базата като pv.pre-import-….sqlite (последните три).</p>
+      <label class="drop" id="import-drop">
+        <input type="file" id="import-file" accept=".zip,.gz,.sqlite,application/zip,application/gzip">
+        <span>Пусни файла тук или <b>избери файл</b></span>
+      </label>
+      <div class="preview" id="import-result" role="status"></div>
+    </div>
+  </div>
+  <div class="grid2">
+    <div class="card">
+      <div class="card-head"><h2>Дневни копия</h2></div>
+      <p class="subtitle">Копие се прави всеки ден след 03:00 (пазят се 7 дневни, 8 седмични и 12 месечни). Възстановяването заменя текущите данни със състоянието от този ден.</p>
+      <div class="table-wrap"><table class="data" id="backup-table"></table></div>
+      <p class="form-error" id="restore-error" role="alert"></p>
+    </div>
+    <div class="card">
+      <div class="card-head"><h2>Място</h2></div>
+      <div class="ro-list" id="storage"></div>
+      <p class="field-hint">Суровите отговори от Deye служат само за проверка при съмнение в числата. Изчислените данни остават и след като старите отговори се изтрият. Срокът се сменя с RAW_KEEP_DAYS в .env (0 = пази всичко).</p>
+    </div>
+  </div>
 </section>
 
 <dialog id="row-dialog">
@@ -403,4 +438,54 @@ async function load() {
   renderDevice();
 }
 load();
+// ------------------------------------------------------------ data: export, import, restore
+const MB = (b) => `${PV.num(b / 1e6, b < 1e7 ? 1 : 0)} MB`;
+async function loadData() {
+  const st = await PV.api("data/status");
+  const demo = st.demo;
+  $("data-demo").innerHTML = demo ? `<p class="warn-box">Сега гледаш демото. Вносът и възстановяването работят само с твоите данни: излез от демото от горната лента.</p>` : "";
+  $("import-file").disabled = demo;
+  $("import-drop").classList.toggle("muted", demo);
+  const s = st.storage;
+  $("storage").innerHTML = `<div><span>Размер на базата</span><span>${MB(s.db_bytes)}</span></div>
+    <div><span>Сурови отговори от Deye</span><span>${PV.num(s.raw_rows, 0)}</span></div>
+    <div><span>Най-стар суров отговор</span><span>${s.raw_oldest ? PV.fmtDate(new Date(s.raw_oldest * 1000).toISOString().slice(0, 10)) : "–"}</span></div>
+    <div><span>Пазят се</span><span>${s.raw_keep_days > 0 ? `${s.raw_keep_days} дни` : "всички"}</span></div>`;
+  const rows = st.backups.map((b) => `<tr><td>${PV.fmtDate(b.day)}</td><td>${MB(b.bytes)}</td>
+    <td><button type="button" data-restore="${PV.esc(b.name)}" ${demo ? "disabled" : ""}>Възстанови</button></td></tr>`).join("");
+  $("backup-table").innerHTML = `<thead><tr><th>Ден</th><th>Размер</th><th></th></tr></thead><tbody>${rows ||
+    '<tr><td colspan="3" class="muted">Още няма копия. Първото се прави след 03:00.</td></tr>'}</tbody>`;
+  document.querySelectorAll("[data-restore]").forEach((b) => b.onclick = () => restoreCopy(b.dataset.restore, b));
+}
+function showImported(r) {
+  $("import-result").innerHTML = `<p class="ok-box">Данните са заменени. Колекторът продължава с тях до минута-две.</p>
+    <dl><dt>Система</dt><dd translate="no">${PV.esc(r.station || "–")}</dd><dt>Дни с данни</dt><dd>${PV.num(r.days, 0)}</dd>
+    <dt>От</dt><dd>${PV.fmtDate(r.first_day)}</dd><dt>До</dt><dd>${PV.fmtDate(r.last_day)}</dd>
+    <dt>Старите данни</dt><dd translate="no">${PV.esc(r.kept_copy)}</dd></dl>`;
+}
+async function importFile(file) {
+  const out = $("import-result");
+  if (!confirm(PV.t("Да заменя ли текущите данни с тези от файла?"))) return;
+  out.innerHTML = `<p class="muted">Внасям…</p>`;
+  try {
+    const res = await fetch("/api/data/import", { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file });
+    const js = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(typeof js.detail === "string" ? js.detail : `Грешка ${res.status}`);
+    showImported(js);
+    loadData();
+  } catch (err) { out.innerHTML = `<p class="form-error" role="alert">${PV.esc(err.message)}</p>`; }
+}
+async function restoreCopy(name, btn) {
+  $("restore-error").textContent = "";
+  if (!confirm(PV.t("Да заменя ли текущите данни с копието от този ден?"))) return;
+  btn.disabled = true;
+  try { showImported(await send("POST", "data/restore", { name })); loadData(); }
+  catch (err) { $("restore-error").textContent = err.message; btn.disabled = false; }
+}
+const importDrop = $("import-drop");
+$("import-file").addEventListener("change", (e) => { if (e.target.files[0]) importFile(e.target.files[0]); e.target.value = ""; });
+["dragenter", "dragover"].forEach((ev) => importDrop.addEventListener(ev, (e) => { e.preventDefault(); importDrop.classList.add("over"); }));
+["dragleave", "drop"].forEach((ev) => importDrop.addEventListener(ev, (e) => { e.preventDefault(); importDrop.classList.remove("over"); }));
+importDrop.addEventListener("drop", (e) => { const file = e.dataTransfer.files[0]; if (file && !$("import-file").disabled) importFile(file); });
+loadData().catch((err) => { $("storage").textContent = err.message; });
 {% endblock %}

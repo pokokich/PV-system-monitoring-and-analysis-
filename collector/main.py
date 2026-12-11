@@ -19,7 +19,7 @@ import threading
 import time
 from datetime import date, datetime, timedelta
 
-from . import appconf, energy, external, secrets, store
+from . import appconf, energy, external, portability, secrets, store
 from .db import MetricCache, connect, get_state, log_ingest, save_raw, set_state
 from .deye_client import DeyeApiError, DeyeClient, DeyeConfig, load_env
 
@@ -359,11 +359,17 @@ class Collector:
         page) is picked up at the next round; a computer that was off catches up through backfill."""
         stop = stop or threading.Event()
         stamp = self._secrets_stamp()
+        gen = portability.generation(self.db)
         if not get_state(self.db, "backfill_done"):
             self.backfill()
         base = int(os.environ.get("POLL_INTERVAL_SECONDS", "360"))
         while not stop.is_set():
             try:
+                if portability.generation(self.db) != gen:
+                    # the owner imported data or restored a copy: start again on the new data
+                    # (station, metric ids and backfill state all come from the database)
+                    log.info("database replaced (import or restore); starting the collector again")
+                    return
                 if self._secrets_stamp() != stamp:
                     stamp = self._secrets_stamp()
                     if not secrets.deye_ready():
@@ -400,6 +406,7 @@ def run_forever(stop: threading.Event | None = None) -> None:
     while not stop.is_set():
         if not wait_for_access(stop):
             return
+        c = None
         try:
             c = Collector()
             c.discover()
@@ -407,6 +414,9 @@ def run_forever(stop: threading.Event | None = None) -> None:
         except Exception:
             log.exception("collector stopped; starting again in 5 minutes")
             stop.wait(300)
+        finally:
+            if c is not None:
+                c.db.close()
 
 
 def main() -> None:

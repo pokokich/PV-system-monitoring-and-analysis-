@@ -19,7 +19,7 @@ The road from the current version to 1.0.0 is in [`../roadmap-1.0.md`](../roadma
 1. One installation serves one owner and one Deye station, on the owner's own computer ([ADR 2](adr/0002-local-first-no-hosting.md)).
 2. The **collector** reads the Deye Cloud Open API through an allowlist of monitoring endpoints ([ADR 3](adr/0003-read-only-towards-deye.md)), backfills station power for the whole history and device details for the ~90 days Deye keeps them, then polls every 5–7 minutes.
 3. Everything is stored in **one SQLite file**; credentials are in a separate owner-only secrets file ([ADR 4](adr/0004-sqlite-single-file-per-installation.md)).
-4. The **dashboard web app** (FastAPI) computes KPIs, goals, payback, billing, health and alarms from a per-day model and serves pages in BG / EN / DE; it writes only manual data.
+4. The **dashboard web app** (FastAPI) computes KPIs, goals, payback, billing, health and alarms from a per-day model and serves pages in BG / EN / DE; it writes only manual data, except that an import or a restore (Settings → Data) replaces the whole database after keeping a copy of the old one.
 5. The **guard** backs the database up daily and raises alerts; the **desktop shell** runs all three in one process, Docker runs them as three containers.
 
 ## Working with C4 (rules for every change)

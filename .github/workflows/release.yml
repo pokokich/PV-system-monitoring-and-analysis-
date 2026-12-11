@@ -32,6 +32,22 @@ jobs:
       - run: pip install -r requirements-desktop.txt httpx==0.28.1
       - run: python -m unittest
       - run: pyinstaller --noconfirm desktop/pvmon.spec
+      # the built app itself must start on an empty data folder and serve every page (roadmap 0.4.0)
+      - name: Smoke test of the built app
+        shell: bash
+        env:
+          PVMON_HOME: ${{ runner.temp }}/pvmon-smoke
+          PVMON_PORT: "8097"
+          PVMON_NO_BROWSER: "1"
+          PVMON_UPDATE_CHECK: "0"
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then APP="dist/PV Monitor/PV Monitor.exe"; else APP="dist/PV Monitor.app/Contents/MacOS/PV Monitor"; fi
+          "$APP" &
+          ok=0
+          python scripts/smoke.py http://127.0.0.1:8097 --wait 180 || ok=1
+          [ "$ok" = 0 ] || cat "$PVMON_HOME"/pvmon.log || true
+          if [ "$RUNNER_OS" = "Windows" ]; then taskkill //F //IM "PV Monitor.exe" || true; else pkill -f "PV Monitor.app" || true; fi
+          exit $ok
       - name: Zip (macOS)
         if: runner.os == 'macOS'
         run: cd dist && ditto -c -k --keepParent "PV Monitor.app" "../${{ matrix.asset }}"
@@ -59,6 +75,20 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # the image must start the dashboard before it is pushed (roadmap 0.4.0)
+      - name: Build for the smoke test
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          tags: pvmon:smoke
+      - name: Smoke test of the image
+        run: |
+          docker run -d --name pvmon-smoke -p 8097:8088 -e PVMON_UPDATE_CHECK=0 -e DB_PATH=/data/pv.sqlite pvmon:smoke \
+            sh -c 'mkdir -p /data && python -c "from collector.db import connect; connect(\"/data/pv.sqlite\").close()" && exec uvicorn web.app:app --host 0.0.0.0 --port 8088'
+          python3 scripts/smoke.py http://127.0.0.1:8097 --wait 120 || { docker logs pvmon-smoke; exit 1; }
+          docker rm -f pvmon-smoke
       - id: meta
         uses: docker/metadata-action@v5
         with:

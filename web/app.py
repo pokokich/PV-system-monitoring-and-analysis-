@@ -22,7 +22,7 @@ from pydantic import BaseModel, Field
 from collector import appconf, db, guard
 from collector.version import __version__
 
-from . import admin, alarms, analysis, billing, demo, data, goals, health, kpi, llm, security, settings, setup, updates
+from . import admin, alarms, analysis, billing, demo, data, goals, health, kpi, llm, security, settings, setup, transfer, updates
 from .data import TZ, day_bounds
 
 HERE = Path(__file__).resolve().parent
@@ -46,6 +46,7 @@ app.include_router(security.router)
 app.include_router(setup.router)
 app.include_router(updates.router)
 app.include_router(demo.router)
+app.include_router(transfer.router)
 app.middleware("http")(security.guard_writes)
 
 

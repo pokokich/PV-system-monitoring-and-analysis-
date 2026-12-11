@@ -41,17 +41,17 @@ plus the maintainer's review (medium confidence).
 ### 0.4.0 · Safe to keep (data you never lose)
 
 1. **Upgrade test**: a fixture installation (database + secrets file + `.env`) for every release that
-   changed the schema or the secrets format (today 0.1.5, 0.2.2, 0.3.0; each such release adds one), built with demo data, is opened by the current code in CI; KPIs before and
+   changed the schema or the secrets format (today 0.1.5 and 0.2.2; 0.3.0 has the schema and secrets format of 0.2.2, so the 0.2.2 fixture covers it; each such release adds one), built with demo data, is opened by the current code in CI; KPIs before and
    after match, and an 0.1.x secrets file with a plain password becomes the hash.
 2. **Export / import**: *Settings → Data → Export* writes one `.zip` (database + settings, **without** secrets);
    *Import* on a new computer restores it. Round-trip test.
 3. **Restore from a backup** in the same place (pick a daily copy).
-4. **Raw-payload retention**: keep the raw Deye answers for a set time (default 1 year), with the database size on the
-   Quality page.
+4. **Raw-payload retention**: keep the raw Deye answers for a set time (default 1 year), with the database size and the raw
+   archive in *Settings → Data* (next to export and import).
 5. **Packaged-app smoke test** in the release workflow: start the built app / image, `GET /healthz`, start demo,
    every page answers 200, on macOS, Windows and Docker.
 
-Exit: installations from 0.1.5, 0.2.2 and 0.3.0 survive the upgrade in CI; export on one machine + import on another shows the same numbers.
+Exit: installations from 0.1.5 and 0.2.2 (and so 0.3.0) survive the upgrade in CI; export on one machine + import on another shows the same numbers.
 
 ### 0.5.0 · Works on other Deye systems
 

@@ -3,7 +3,7 @@
 Always on:
 - the request must come from the dashboard's own pages: a browser's Origin (or Referer) must
   name this host, so another web page open in the same browser cannot change anything;
-- the body must be JSON or a PDF, which a foreign page cannot send without the browser asking
+- the body must be JSON, a PDF or a data file for import (zip or binary), which a foreign page cannot send without the browser asking
   this server first (and it never says yes).
 
 Optional: WRITE_PASSWORD in .env. Then every change also needs the password once per browser
@@ -21,7 +21,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 WRITE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
-BODY_TYPES = ("application/json", "application/pdf")
+BODY_TYPES = ("application/json", "application/pdf", "application/zip", "application/octet-stream")
 COOKIE = "pv_write"
 OPEN_PATHS = {"/api/login", "/api/logout"}
 
@@ -61,7 +61,7 @@ async def guard_writes(request: Request, call_next):
             return JSONResponse({"detail": "Промени се приемат само от страниците на дашборда"}, status_code=403)
         ctype = (request.headers.get("content-type") or "").split(";")[0].strip().lower()
         if ctype and ctype not in BODY_TYPES:
-            return JSONResponse({"detail": "Приемат се само JSON или PDF"}, status_code=415)
+            return JSONResponse({"detail": "Приемат се само JSON, PDF или файл с данни"}, status_code=415)
         if request.url.path not in OPEN_PATHS and not has_password(request):
             return JSONResponse({"detail": "Нужна е паролата за промени", "code": "password_required"}, status_code=401)
     return await call_next(request)

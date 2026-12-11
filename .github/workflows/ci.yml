@@ -16,6 +16,26 @@ jobs:
       - run: pip install -r requirements-dev.txt
       - run: python -m unittest -v
 
+  # The desktop app as a user starts it (roadmap 0.4.0): web, collector and guard in one process,
+  # an empty data folder, then scripts/smoke.py walks the setup, the demo and every page.
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements-desktop.txt
+      - name: Start the desktop app and run the smoke test
+        env:
+          PVMON_HOME: ${{ runner.temp }}/pvmon-smoke
+          PVMON_PORT: "8097"
+          PVMON_NO_BROWSER: "1"
+          PVMON_UPDATE_CHECK: "0"
+        run: |
+          python -m desktop.app &
+          python scripts/smoke.py http://127.0.0.1:8097 --wait 120 || { cat "$PVMON_HOME"/pvmon.log; exit 1; }
+
   # C4 model (ADR 0001): the DSL must be valid and the committed diagrams generated from it.
   architecture:
     runs-on: ubuntu-latest
