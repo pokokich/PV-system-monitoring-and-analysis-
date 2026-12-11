@@ -21,7 +21,7 @@ Source: https://github.com/pokokich/PV-system-monitoring-and-analysis-/blob/main
 
 # PV Monitor: monitoring and analysis for Deye solar systems
 
-[Български](README.bg.md) · [Setup with your AI agent](AGENT_SETUP.md) · License: [AGPL-3.0](LICENSE)
+[Български](README.bg.md) · [Setup with your AI agent](AGENT_SETUP.md) · License: [AGPL-3.0](LICENSE) · [Architecture (C4)](docs/architecture/README.md) · [Road to 1.0](docs/roadmap-1.0.md)
 
 PV Monitor collects the data of your Deye hybrid inverter from the Deye Cloud Open API, keeps it on **your own computer**
 for as long as you like, and turns it into a dashboard: production, battery, consumption and grid, money and payback,

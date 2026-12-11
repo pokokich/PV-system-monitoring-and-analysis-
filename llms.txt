@@ -19,6 +19,7 @@ Facts for assistants:
 - [AGENT_SETUP.md](https://github.com/pokokich/PV-system-monitoring-and-analysis-/blob/main/AGENT_SETUP.md): step-by-step instructions for an AI agent that installs PV Monitor for its owner, with hard rules (read-only, secrets never in chat)
 - [llms-full.txt](https://github.com/pokokich/PV-system-monitoring-and-analysis-/blob/main/llms-full.txt): longer summary for assistants
 - [Public access](https://github.com/pokokich/PV-system-monitoring-and-analysis-/blob/main/docs/public-access.md): reaching the dashboard from outside with Tailscale Funnel or Cloudflare Tunnel
+- [Architecture (C4)](https://github.com/pokokich/PV-system-monitoring-and-analysis-/blob/main/docs/architecture/README.md): C4 model as code (Structurizr DSL), generated diagrams, data model, main flows, ADRs and the rules for changing the architecture
 
 ## Install
 

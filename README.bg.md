@@ -1,6 +1,6 @@
 # PV Monitor: наблюдение и анализ на соларни системи с Deye
 
-[English](README.md) · [Настройка с твоя AI агент](AGENT_SETUP.md) · Лиценз: [AGPL-3.0](LICENSE)
+[English](README.md) · [Настройка с твоя AI агент](AGENT_SETUP.md) · Лиценз: [AGPL-3.0](LICENSE) · [Архитектура (C4)](docs/architecture/README.md) · [Път до 1.0](docs/roadmap-1.0.md)
 
 PV Monitor взима данните на хибридния ти инвертор Deye през Deye Cloud Open API, пази ги **на твоя компютър** колкото
 искаш и ги показва в дашборд: производство, батерия, консумация и мрежа, пари и окупаемост, цели, здраве на компонентите,

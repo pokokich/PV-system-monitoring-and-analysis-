@@ -1,0 +1,40 @@
+graph LR
+  linkStyle default fill:#ffffff
+
+  subgraph diagram ["Component View: PV Monitor - Guard"]
+    style diagram fill:#ffffff,stroke:#ffffff
+
+    8["<div style='font-weight: bold'>Alert channels</div><div style='font-size: 70%; margin-top: 0px'>[Software System]</div><div style='font-size: 80%; margin-top:10px'>Telegram, e-mail (SMTP) or<br />ntfy, configured by the<br />owner.</div>"]
+    style 8 fill:#999999,stroke:#6b6b6b,color:#ffffff
+
+    subgraph 10 ["PV Monitor"]
+      style 10 fill:#ffffff,stroke:#0b4884,color:#0b4884
+
+      subgraph 44 ["Guard"]
+        style 44 fill:#ffffff,stroke:#2e6295,color:#2e6295
+
+        45["<div style='font-weight: bold'>Guard loop</div><div style='font-size: 70%; margin-top: 0px'>[Component: Python]</div><div style='font-size: 80%; margin-top:10px'>Checks every 5 minutes,<br />backup once a day after<br />BACKUP_HOUR.</div>"]
+        style 45 fill:#85bbf0,stroke:#5d82a8,color:#000000
+        46["<div style='font-weight: bold'>Backup</div><div style='font-size: 70%; margin-top: 0px'>[Component: Python, sqlite3]</div><div style='font-size: 80%; margin-top:10px'>SQLite online backup into the<br />backup folder, rotation.</div>"]
+        style 46 fill:#85bbf0,stroke:#5d82a8,color:#000000
+        47["<div style='font-weight: bold'>Notifier</div><div style='font-size: 70%; margin-top: 0px'>[Component: Python, urllib, smtplib]</div><div style='font-size: 80%; margin-top:10px'>Sends alerts to the channels<br />that are configured.</div>"]
+        style 47 fill:#85bbf0,stroke:#5d82a8,color:#000000
+      end
+
+      15["<div style='font-weight: bold'>Dashboard web app</div><div style='font-size: 70%; margin-top: 0px'>[Container: Python 3.12, FastAPI, Uvicorn, Jinja2]</div><div style='font-size: 80%; margin-top:10px'>Serves the pages and a JSON<br />API over the database;<br />first-run setup; the only<br />writer of manual data<br />(settings, goals, invoices);<br />runs the AI analysis on<br />request.</div>"]
+      style 15 fill:#438dd5,stroke:#2e6295,color:#ffffff
+      48[("<div style='font-weight: bold'>Database</div><div style='font-size: 70%; margin-top: 0px'>[Container: SQLite (WAL)]</div><div style='font-size: 80%; margin-top:10px'>One file per installation:<br />raw payloads, 5-minute<br />frames, energy per 5 min /<br />hour / day, settings,<br />tariffs, costs, invoices,<br />goals, alarms, benchmarks,<br />analyses.</div>")]
+      style 48 fill:#438dd5,stroke:#2e6295,color:#ffffff
+      50["<div style='font-weight: bold'>Backup folder</div><div style='font-size: 70%; margin-top: 0px'>[Container: Folder]</div><div style='font-size: 80%; margin-top:10px'>Daily copies of the database;<br />can be a synced folder or a<br />NAS share.</div>"]
+      style 50 fill:#438dd5,stroke:#2e6295,color:#ffffff
+    end
+
+    45-. "<div>Daily</div><div style='font-size: 70%'></div>" .->46
+    45-. "<div>On problems</div><div style='font-size: 70%'></div>" .->47
+    45-. "<div>GET /healthz</div><div style='font-size: 70%'>[HTTP]</div>" .->15
+    46-. "<div>Online backup</div><div style='font-size: 70%'>[sqlite3]</div>" .->48
+    46-. "<div>Writes copies</div><div style='font-size: 70%'>[file]</div>" .->50
+    47-. "<div>Sends</div><div style='font-size: 70%'>[HTTPS / SMTP]</div>" .->8
+    15-. "<div>Reads all; writes only manual<br />data</div><div style='font-size: 70%'>[sqlite3]</div>" .->48
+
+  end

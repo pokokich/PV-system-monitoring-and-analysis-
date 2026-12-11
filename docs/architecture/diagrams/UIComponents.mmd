@@ -1,0 +1,28 @@
+graph LR
+  linkStyle default fill:#ffffff
+
+  subgraph diagram ["Component View: PV Monitor - Dashboard UI"]
+    style diagram fill:#ffffff,stroke:#ffffff
+
+    subgraph 10 ["PV Monitor"]
+      style 10 fill:#ffffff,stroke:#0b4884,color:#0b4884
+
+      subgraph 11 ["Dashboard UI"]
+        style 11 fill:#ffffff,stroke:#2e6295,color:#2e6295
+
+        12["<div style='font-weight: bold'>Page shell and navigation</div><div style='font-size: 70%; margin-top: 0px'>[Component: Jinja2 base template, app.js]</div><div style='font-size: 80%; margin-top:10px'>Side menu, language switch,<br />monitoring indicator, update<br />line, demo banner.</div>"]
+        style 12 fill:#85bbf0,stroke:#5d82a8,color:#000000
+        13["<div style='font-weight: bold'>Translations</div><div style='font-size: 70%; margin-top: 0px'>[Component: JavaScript]</div><div style='font-size: 80%; margin-top:10px'>English keys with German and<br />Bulgarian dictionaries; a<br />missing key falls back to<br />English.</div>"]
+        style 13 fill:#85bbf0,stroke:#5d82a8,color:#000000
+        14["<div style='font-weight: bold'>Page templates</div><div style='font-size: 70%; margin-top: 0px'>[Component: Jinja2 templates]</div><div style='font-size: 80%; margin-top:10px'>Overview, Production,<br />Battery, Grid, Economics,<br />Goals, Health, Quality,<br />Analysis, Settings, Setup.</div>"]
+        style 14 fill:#85bbf0,stroke:#5d82a8,color:#000000
+      end
+
+      15["<div style='font-weight: bold'>Dashboard web app</div><div style='font-size: 70%; margin-top: 0px'>[Container: Python 3.12, FastAPI, Uvicorn, Jinja2]</div><div style='font-size: 80%; margin-top:10px'>Serves the pages and a JSON<br />API over the database;<br />first-run setup; the only<br />writer of manual data<br />(settings, goals, invoices);<br />runs the AI analysis on<br />request.</div>"]
+      style 15 fill:#438dd5,stroke:#2e6295,color:#ffffff
+    end
+
+    14-. "<div>Fetches /api/*</div><div style='font-size: 70%'>[JSON]</div>" .->15
+    12-. "<div>Translates labels</div><div style='font-size: 70%'></div>" .->13
+
+  end
