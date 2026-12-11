@@ -18,11 +18,8 @@ graph LR
         style 14 fill:#85bbf0,stroke:#5d82a8,color:#000000
       end
 
-      15["<div style='font-weight: bold'>Dashboard web app</div><div style='font-size: 70%; margin-top: 0px'>[Container: Python 3.12, FastAPI, Uvicorn, Jinja2]</div><div style='font-size: 80%; margin-top:10px'>Serves the pages and a JSON<br />API over the database;<br />first-run setup; the only<br />writer of manual data<br />(settings, goals, invoices);<br />runs the AI analysis on<br />request.</div>"]
-      style 15 fill:#438dd5,stroke:#2e6295,color:#ffffff
     end
 
-    14-. "<div>Fetches /api/*</div><div style='font-size: 70%'>[JSON]</div>" .->15
     12-. "<div>Translates labels</div><div style='font-size: 70%'></div>" .->13
 
   end

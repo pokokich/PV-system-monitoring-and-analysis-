@@ -40,8 +40,8 @@ plus the maintainer's review (medium confidence).
 
 ### 0.4.0 · Safe to keep (data you never lose)
 
-1. **Upgrade test**: a fixture installation (database + secrets file + `.env`) for every released schema
-   (0.1.x, 0.2.x, 0.3.x, then each new minor), built with demo data, is opened by the current code in CI; KPIs before and
+1. **Upgrade test**: a fixture installation (database + secrets file + `.env`) for every release that
+   changed the schema or the secrets format (today 0.1.5, 0.2.2, 0.3.0; each such release adds one), built with demo data, is opened by the current code in CI; KPIs before and
    after match, and an 0.1.x secrets file with a plain password becomes the hash.
 2. **Export / import**: *Settings → Data → Export* writes one `.zip` (database + settings, **without** secrets);
    *Import* on a new computer restores it. Round-trip test.
@@ -51,7 +51,7 @@ plus the maintainer's review (medium confidence).
 5. **Packaged-app smoke test** in the release workflow: start the built app / image, `GET /healthz`, start demo,
    every page answers 200, on macOS, Windows and Docker.
 
-Exit: a 0.3.0 database survives the upgrade in CI; export on one machine + import on another shows the same numbers.
+Exit: installations from 0.1.5, 0.2.2 and 0.3.0 survive the upgrade in CI; export on one machine + import on another shows the same numbers.
 
 ### 0.5.0 · Works on other Deye systems
 
@@ -98,7 +98,7 @@ Published when every release criterion below is met. Version number and semver p
 | # | Criterion | Checked by |
 |---|---|---|
 | 1 | Fresh install works on macOS arm64, macOS x64, Windows x64, Docker amd64 + arm64 | release workflow smoke test (enough on its own, decided 2026-12-11) |
-| 2 | Upgrade from every released schema (0.1.x onwards) keeps all data, settings and the same KPIs | CI upgrade test with one fixture per minor version |
+| 2 | Upgrade from every released schema (0.1.x onwards) keeps all data, settings and the same KPIs | CI upgrade test, one fixture per release that changed the schema or secrets format |
 | 3 | Export → import on another computer gives the same KPIs; restore from a daily copy works | CI round-trip test |
 | 4 | Read-only towards Deye; no password, key or token in the database, logs, export or diagnostics; no plain Deye password in shipped examples | CI tests |
 | 5 | All pages work in BG, EN and DE with no missing key and no console error | CI browser test |

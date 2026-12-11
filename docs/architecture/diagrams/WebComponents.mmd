@@ -51,38 +51,23 @@ graph LR
         style 31 fill:#85bbf0,stroke:#5d82a8,color:#000000
       end
 
-      11["<div style='font-weight: bold'>Dashboard UI</div><div style='font-size: 70%; margin-top: 0px'>[Container: HTML, JavaScript, ECharts, i18n dictionaries]</div><div style='font-size: 80%; margin-top:10px'>Pages in the owner's browser:<br />charts, KPI tiles with info,<br />setup wizard, settings forms.<br />BG / EN / DE.</div>"]
-      style 11 fill:#438dd5,stroke:#2e6295,color:#ffffff
-      32["<div style='font-weight: bold'>Collector</div><div style='font-size: 70%; margin-top: 0px'>[Container: Python 3.12, standard library (+ pdftotext for invoice PDFs)]</div><div style='font-size: 80%; margin-top:10px'>Signs in to Deye, backfills<br />station power for the whole<br />history and device points for<br />~90 days, polls every 5-7<br />minutes, reads alarms hourly,<br />integrates energy, fetches<br />benchmarks.</div>"]
-      style 32 fill:#438dd5,stroke:#2e6295,color:#ffffff
-      44["<div style='font-weight: bold'>Guard</div><div style='font-size: 70%; margin-top: 0px'>[Container: Python 3.12, standard library only]</div><div style='font-size: 80%; margin-top:10px'>Daily consistent backup of<br />the database with rotation;<br />alerts when data stops coming<br />or the dashboard is down.</div>"]
-      style 44 fill:#438dd5,stroke:#2e6295,color:#ffffff
       48[("<div style='font-weight: bold'>Database</div><div style='font-size: 70%; margin-top: 0px'>[Container: SQLite (WAL)]</div><div style='font-size: 80%; margin-top:10px'>One file per installation:<br />raw payloads, 5-minute<br />frames, energy per 5 min /<br />hour / day, settings,<br />tariffs, costs, invoices,<br />goals, alarms, benchmarks,<br />analyses.</div>")]
       style 48 fill:#438dd5,stroke:#2e6295,color:#ffffff
     end
 
-    16-. "<div>Analysis</div><div style='font-size: 70%'></div>" .->28
-    16-. "<div>Starts / stops demo</div><div style='font-size: 70%'></div>" .->30
     16-. "<div>Version line</div><div style='font-size: 70%'></div>" .->31
     19-. "<div>Writes records</div><div style='font-size: 70%'></div>" .->20
-    19-. "<div>Parses invoice PDFs</div><div style='font-size: 70%'></div>" .->32
     18-. "<div>Saves settings</div><div style='font-size: 70%'></div>" .->20
-    18-. "<div>Saves access</div><div style='font-size: 70%'></div>" .->32
     18-. "<div>Tests the model</div><div style='font-size: 70%'></div>" .->29
     22-. "<div>Day model</div><div style='font-size: 70%'></div>" .->21
     24-. "<div>Day model</div><div style='font-size: 70%'></div>" .->21
     21-. "<div>Benchmarks</div><div style='font-size: 70%'></div>" .->23
     21-. "<div>Health inputs</div><div style='font-size: 70%'></div>" .->26
-    21-. "<div>Settings, tariff zones</div><div style='font-size: 70%'></div>" .->32
     28-. "<div>KPIs</div><div style='font-size: 70%'></div>" .->22
     28-. "<div>Payback</div><div style='font-size: 70%'></div>" .->24
     28-. "<div>Checks</div><div style='font-size: 70%'></div>" .->26
     28-. "<div>Prompt</div><div style='font-size: 70%'></div>" .->29
-    29-. "<div>Reads the key</div><div style='font-size: 70%'></div>" .->32
     29-. "<div>Calls</div><div style='font-size: 70%'>[HTTPS / subprocess]</div>" .->7
-    30-. "<div>Builds the example database</div><div style='font-size: 70%'></div>" .->32
-    16-. "<div>Opens the database, applies<br />migrations</div><div style='font-size: 70%'></div>" .->32
-    16-. "<div>Reads the monitoring status</div><div style='font-size: 70%'></div>" .->44
     28-. "<div>Stores the analysis</div><div style='font-size: 70%'></div>" .->20
     31-. "<div>GET latest release</div><div style='font-size: 70%'>[HTTPS]</div>" .->6
     20-. "<div>Manual data only</div><div style='font-size: 70%'>[sqlite3 + authorizer]</div>" .->48
@@ -90,12 +75,6 @@ graph LR
     25-. "<div>Reads cycles</div><div style='font-size: 70%'>[sqlite3]</div>" .->48
     27-. "<div>Reads alerts</div><div style='font-size: 70%'>[sqlite3]</div>" .->48
     18-. "<div>Signs in once, lists stations</div><div style='font-size: 70%'>[HTTPS]</div>" .->3
-    32-. "<div>Copy before a migration</div><div style='font-size: 70%'></div>" .->44
-    44-. "<div>Deye access present?</div><div style='font-size: 70%'></div>" .->32
-    32-. "<div>Polls and backfills</div><div style='font-size: 70%'>[HTTPS, read-only allowlist]</div>" .->3
-    32-. "<div>Writes measurements and<br />energy</div><div style='font-size: 70%'>[sqlite3, upserts]</div>" .->48
-    44-. "<div>Reads freshness, keeps its<br />status, backs up</div><div style='font-size: 70%'>[sqlite3]</div>" .->48
-    11-. "<div>Fetches /api/*</div><div style='font-size: 70%'>[JSON]</div>" .->16
     16-. "<div>Checks every change</div><div style='font-size: 70%'></div>" .->17
     16-. "<div>Setup pages and API</div><div style='font-size: 70%'></div>" .->18
     16-. "<div>Settings API</div><div style='font-size: 70%'></div>" .->19
@@ -104,5 +83,7 @@ graph LR
     16-. "<div>Billing cycles</div><div style='font-size: 70%'></div>" .->25
     16-. "<div>Health</div><div style='font-size: 70%'></div>" .->26
     16-. "<div>Alarms</div><div style='font-size: 70%'></div>" .->27
+    16-. "<div>Analysis</div><div style='font-size: 70%'></div>" .->28
+    16-. "<div>Starts / stops demo</div><div style='font-size: 70%'></div>" .->30
 
   end

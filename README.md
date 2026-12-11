@@ -225,9 +225,9 @@ python -m collector.main check         # computed energy vs Deye's daily totals
 After changing README.md, AGENT_SETUP.md, docs/public-access.md or llms.txt, run `python scripts/build_llms_full.py`
 (a test checks that llms-full.txt is current).
 
-Architecture: Python collector (standard library only) → SQLite (migrations in [migrations/](migrations/), applied
+Architecture: Python collector (standard library; `pdftotext` for invoice PDFs) → SQLite (migrations in [migrations/](migrations/), applied
 automatically) → FastAPI + Jinja2 + ECharts dashboard. The desktop app ([desktop/app.py](desktop/app.py)) runs the same
-three parts in one process; releases are built by [GitHub Actions](.github/workflows/release.yml) with PyInstaller.
+three parts in one process; releases are built by [GitHub Actions](.github/workflows/release.yml) with PyInstaller. Full C4 model: [docs/architecture](docs/architecture/README.md).
 Contributions are welcome under the same license.
 
 ## License

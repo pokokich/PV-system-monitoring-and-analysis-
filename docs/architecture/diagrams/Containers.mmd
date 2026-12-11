@@ -34,7 +34,7 @@ graph LR
       style 44 fill:#438dd5,stroke:#2e6295,color:#ffffff
       48[("<div style='font-weight: bold'>Database</div><div style='font-size: 70%; margin-top: 0px'>[Container: SQLite (WAL)]</div><div style='font-size: 80%; margin-top:10px'>One file per installation:<br />raw payloads, 5-minute<br />frames, energy per 5 min /<br />hour / day, settings,<br />tariffs, costs, invoices,<br />goals, alarms, benchmarks,<br />analyses.</div>")]
       style 48 fill:#438dd5,stroke:#2e6295,color:#ffffff
-      49["<div style='font-weight: bold'>Environment file (.env)</div><div style='font-size: 70%; margin-top: 0px'>[Container: dotenv file]</div><div style='font-size: 80%; margin-top:10px'>Optional settings for Docker<br />and the desktop app: Deye<br />access (DEYE_PASSWORD in<br />plain text or<br />DEYE_PASSWORD_SHA256),<br />WRITE_PASSWORD, LLM CLI<br />command, alert channels.<br />Always wins over the secrets<br />file.</div>"]
+      49["<div style='font-weight: bold'>Environment file (.env)</div><div style='font-size: 70%; margin-top: 0px'>[Container: dotenv file]</div><div style='font-size: 80%; margin-top:10px'>Optional settings for Docker<br />and the desktop app: Deye<br />access (DEYE_PASSWORD in<br />plain text or<br />DEYE_PASSWORD_SHA256),<br />WRITE_PASSWORD, LLM CLI<br />command, alert channels. Wins<br />over the secrets file.<br />Docker: the collector gets<br />the whole file, web and guard<br />only the variables listed in<br />docker-compose.yml; the<br />desktop app loads it for all<br />three.</div>"]
       style 49 fill:#438dd5,stroke:#2e6295,color:#ffffff
       50["<div style='font-weight: bold'>Secrets file</div><div style='font-size: 70%; margin-top: 0px'>[Container: JSON file, mode 0600]</div><div style='font-size: 80%; margin-top:10px'>Deye App ID/Secret, e-mail,<br />SHA-256 of the password, LLM<br />key. Readable by the owner's<br />user only; never in the<br />database or the logs.</div>"]
       style 50 fill:#438dd5,stroke:#2e6295,color:#ffffff
@@ -44,10 +44,6 @@ graph LR
       style 52 fill:#438dd5,stroke:#2e6295,color:#ffffff
     end
 
-    15-. "<div>Parses invoice PDFs</div><div style='font-size: 70%'></div>" .->32
-    15-. "<div>Reads the monitoring status</div><div style='font-size: 70%'></div>" .->44
-    32-. "<div>Copy before a migration</div><div style='font-size: 70%'></div>" .->44
-    44-. "<div>Deye access present?</div><div style='font-size: 70%'></div>" .->32
     1-. "<div>Downloads the app or image</div><div style='font-size: 70%'></div>" .->6
     1-. "<div>Uses</div><div style='font-size: 70%'>[HTTPS / HTTP on the LAN]</div>" .->11
     9-. "<div>Forwards</div><div style='font-size: 70%'>[HTTP]</div>" .->15

@@ -7,12 +7,16 @@
  * Rule: a pull request that adds, removes or rewires a container, a component or an
  * external system updates this file in the same pull request (see docs/architecture/README.md).
  *
+ * Component relationships across containers are shared-code calls, not network calls, so implied
+ * relationships are off: container views show only the relationships written at container level.
+ *
  * View it: paste into https://structurizr.com/dsl, or run Structurizr Lite locally
  * (docker run -it --rm -p 8080:8080 -v "$PWD/docs/architecture:/usr/local/structurizr" structurizr/lite).
  */
 workspace "PV Monitor" "Local-first monitoring and analysis for Deye solar systems." {
 
     !identifiers hierarchical
+    !impliedRelationships false
     !adrs adr
 
     model {
@@ -211,7 +215,7 @@ workspace "PV Monitor" "Local-first monitoring and analysis for Deye solar syste
             }
 
             db = container "Database" "One file per installation: raw payloads, 5-minute frames, energy per 5 min / hour / day, settings, tariffs, costs, invoices, goals, alarms, benchmarks, analyses." "SQLite (WAL)" "Database"
-            envfile = container "Environment file (.env)" "Optional settings for Docker and the desktop app: Deye access (DEYE_PASSWORD in plain text or DEYE_PASSWORD_SHA256), WRITE_PASSWORD, LLM CLI command, alert channels. Always wins over the secrets file." "dotenv file" "File"
+            envfile = container "Environment file (.env)" "Optional settings for Docker and the desktop app: Deye access (DEYE_PASSWORD in plain text or DEYE_PASSWORD_SHA256), WRITE_PASSWORD, LLM CLI command, alert channels. Wins over the secrets file. Docker: the collector gets the whole file, web and guard only the variables listed in docker-compose.yml; the desktop app loads it for all three." "dotenv file" "File"
             secretsfile = container "Secrets file" "Deye App ID/Secret, e-mail, SHA-256 of the password, LLM key. Readable by the owner's user only; never in the database or the logs." "JSON file, mode 0600" "File"
             backups = container "Backup folder" "Daily copies of the database; can be a synced folder or a NAS share." "Folder" "File"
             shell = container "Desktop shell" "Mac/Windows app: runs the collector, the guard and the web app in one process, tray icon, start at login, free port 8088-8099, rotating log." "Python, PyInstaller, pystray" {
