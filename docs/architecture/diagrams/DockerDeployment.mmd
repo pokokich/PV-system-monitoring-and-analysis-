@@ -74,9 +74,9 @@ graph LR
     185-. "<div>Reads Deye access</div><div style='font-size: 70%'>[file]</div>" .->196
     187-. "<div>Writes Deye access and LLM<br />key from setup</div><div style='font-size: 70%'>[file]</div>" .->196
     189-. "<div>Checks that Deye access<br />exists</div><div style='font-size: 70%'>[file]</div>" .->196
-    185-. "<div>Reads settings</div><div style='font-size: 70%'>[file]</div>" .->201
-    187-. "<div>Reads settings</div><div style='font-size: 70%'>[file]</div>" .->201
-    189-. "<div>Reads alert settings</div><div style='font-size: 70%'>[file]</div>" .->201
+    185-. "<div>Gets the whole file<br />(env_file)</div><div style='font-size: 70%'>[environment variables]</div>" .->201
+    187-. "<div>Gets the variables listed in<br />docker-compose.yml (desktop:<br />whole file)</div><div style='font-size: 70%'>[environment variables]</div>" .->201
+    189-. "<div>Gets the alert variables<br />listed in docker-compose.yml<br />(desktop: whole file)</div><div style='font-size: 70%'>[environment variables]</div>" .->201
     189-. "<div>Writes daily copies</div><div style='font-size: 70%'>[file]</div>" .->206
     209-. "<div>Forwards</div><div style='font-size: 70%'>[HTTP]</div>" .->187
     212-. "<div>Loads pages, calls the JSON<br />API</div><div style='font-size: 70%'>[HTTP, JSON]</div>" .->187

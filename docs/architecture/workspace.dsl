@@ -254,9 +254,9 @@ workspace "PV Monitor" "Local-first monitoring and analysis for Deye solar syste
         pvmon.collector -> pvmon.db "Writes measurements and energy" "sqlite3, upserts"
         pvmon.guard -> pvmon.db "Reads freshness, keeps its status, backs up" "sqlite3"
         pvmon.guard -> pvmon.secretsfile "Checks that Deye access exists" "file"
-        pvmon.collector -> pvmon.envfile "Reads settings" "file"
-        pvmon.web -> pvmon.envfile "Reads settings" "file"
-        pvmon.guard -> pvmon.envfile "Reads alert settings" "file"
+        pvmon.collector -> pvmon.envfile "Gets the whole file (env_file)" "environment variables"
+        pvmon.web -> pvmon.envfile "Gets the variables listed in docker-compose.yml (desktop: whole file)" "environment variables"
+        pvmon.guard -> pvmon.envfile "Gets the alert variables listed in docker-compose.yml (desktop: whole file)" "environment variables"
         pvmon.guard -> pvmon.backups "Writes daily copies" "file"
         pvmon.guard -> pvmon.web "Checks /healthz" "HTTP"
         pvmon.guard -> alerts "Sends alerts" "HTTPS / SMTP"
@@ -281,25 +281,25 @@ workspace "PV Monitor" "Local-first monitoring and analysis for Deye solar syste
         pvmon.web.routes -> pvmon.web.demo "Starts / stops demo"
         pvmon.web.routes -> pvmon.web.updates "Version line"
         pvmon.web.admin -> pvmon.web.settingswriter "Writes records"
-        pvmon.web.admin -> pvmon.collector.invoices "Parses invoice PDFs"
+        pvmon.web.admin -> pvmon.collector.invoices "Parses invoice PDFs (shared code)" "Python import"
         pvmon.web.setup -> pvmon.web.settingswriter "Saves settings"
-        pvmon.web.setup -> pvmon.collector.secretsmod "Saves access"
-        pvmon.web.setup -> pvmon.collector.deyeclient "Tests access"
+        pvmon.web.setup -> pvmon.collector.secretsmod "Saves access (shared code)" "Python import"
+        pvmon.web.setup -> pvmon.collector.deyeclient "Tests access (shared code)" "Python import"
         pvmon.web.setup -> pvmon.web.llmadapter "Tests the model"
         pvmon.web.kpi -> pvmon.web.datamodel "Day model"
         pvmon.web.goals -> pvmon.web.datamodel "Day model"
         pvmon.web.datamodel -> pvmon.web.bench "Benchmarks"
         pvmon.web.datamodel -> pvmon.web.health "Health inputs"
-        pvmon.web.datamodel -> pvmon.collector.appconf "Settings, tariff zones"
+        pvmon.web.datamodel -> pvmon.collector.appconf "Settings, tariff zones (shared code)" "Python import"
         pvmon.web.analysis -> pvmon.web.kpi "KPIs"
         pvmon.web.analysis -> pvmon.web.goals "Payback"
         pvmon.web.analysis -> pvmon.web.health "Checks"
         pvmon.web.analysis -> pvmon.web.llmadapter "Prompt"
-        pvmon.web.llmadapter -> pvmon.collector.secretsmod "Reads the key"
+        pvmon.web.llmadapter -> pvmon.collector.secretsmod "Reads the key (shared code)" "Python import"
         pvmon.web.llmadapter -> llm "Calls" "HTTPS / subprocess"
-        pvmon.web.demo -> pvmon.collector.demogen "Builds the example database"
-        pvmon.web.routes -> pvmon.collector.dbmod "Opens the database, applies migrations"
-        pvmon.web.routes -> pvmon.guard.guardloop "Reads the monitoring status"
+        pvmon.web.demo -> pvmon.collector.demogen "Builds the example database (shared code)" "Python import"
+        pvmon.web.routes -> pvmon.collector.dbmod "Opens the database, applies migrations (shared code)" "Python import"
+        pvmon.web.routes -> pvmon.guard.guardloop "Reads the monitoring status (shared code)" "Python import"
         pvmon.web.analysis -> pvmon.web.settingswriter "Stores the analysis"
         pvmon.web.updates -> github "GET latest release" "HTTPS"
         pvmon.web.settingswriter -> pvmon.db "Manual data only" "sqlite3 + authorizer"
@@ -327,13 +327,13 @@ workspace "PV Monitor" "Local-first monitoring and analysis for Deye solar syste
         pvmon.collector.demogen -> pvmon.collector.energy "Rolls up demo energy"
         pvmon.collector.loop -> pvmon.collector.check "CLI: check"
         pvmon.collector.loop -> pvmon.collector.invoices "CLI: import-invoices"
-        pvmon.collector.dbmod -> pvmon.guard.backup "Copy before a migration"
+        pvmon.collector.dbmod -> pvmon.guard.backup "Copy before a migration (shared code)" "Python import"
 
         # Components: guard
         pvmon.guard.guardloop -> pvmon.guard.backup "Daily"
         pvmon.guard.guardloop -> pvmon.guard.notify "On problems"
         pvmon.guard.guardloop -> pvmon.web "GET /healthz" "HTTP"
-        pvmon.guard.guardloop -> pvmon.collector.secretsmod "Deye access present?"
+        pvmon.guard.guardloop -> pvmon.collector.secretsmod "Deye access present? (shared code)" "Python import"
         pvmon.guard.guardloop -> pvmon.db "Freshness, status" "sqlite3"
         pvmon.guard.backup -> pvmon.db "Online backup" "sqlite3"
         pvmon.guard.backup -> pvmon.backups "Writes copies" "file"
@@ -402,18 +402,22 @@ workspace "PV Monitor" "Local-first monitoring and analysis for Deye solar syste
         }
         component pvmon.web "WebComponents" "Level 3: the dashboard web app." {
             include *
+            include pvmon.browser.ui_pages pvmon.collector.invoices pvmon.collector.secretsmod pvmon.collector.deyeclient pvmon.collector.appconf pvmon.collector.demogen pvmon.collector.dbmod pvmon.guard.guardloop
             autoLayout lr
         }
         component pvmon.collector "CollectorComponents" "Level 3: the collector." {
             include *
+            include pvmon.guard.backup
             autoLayout lr
         }
         component pvmon.guard "GuardComponents" "Level 3: the guard." {
             include *
+            include pvmon.collector.secretsmod pvmon.collector.dbmod
             autoLayout lr
         }
         component pvmon.browser "UIComponents" "Level 3: the dashboard UI in the browser." {
             include *
+            include pvmon.web.routes
             autoLayout lr
         }
         deployment pvmon "Desktop" "DesktopDeployment" "Option A: desktop app, everything in one process on the owner's computer." {

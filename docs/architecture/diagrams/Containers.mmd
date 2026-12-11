@@ -60,9 +60,9 @@ graph LR
     32-. "<div>Writes measurements and<br />energy</div><div style='font-size: 70%'>[sqlite3, upserts]</div>" .->48
     44-. "<div>Reads freshness, keeps its<br />status, backs up</div><div style='font-size: 70%'>[sqlite3]</div>" .->48
     44-. "<div>Checks that Deye access<br />exists</div><div style='font-size: 70%'>[file]</div>" .->50
-    32-. "<div>Reads settings</div><div style='font-size: 70%'>[file]</div>" .->49
-    15-. "<div>Reads settings</div><div style='font-size: 70%'>[file]</div>" .->49
-    44-. "<div>Reads alert settings</div><div style='font-size: 70%'>[file]</div>" .->49
+    32-. "<div>Gets the whole file<br />(env_file)</div><div style='font-size: 70%'>[environment variables]</div>" .->49
+    15-. "<div>Gets the variables listed in<br />docker-compose.yml (desktop:<br />whole file)</div><div style='font-size: 70%'>[environment variables]</div>" .->49
+    44-. "<div>Gets the alert variables<br />listed in docker-compose.yml<br />(desktop: whole file)</div><div style='font-size: 70%'>[environment variables]</div>" .->49
     44-. "<div>Writes daily copies</div><div style='font-size: 70%'>[file]</div>" .->51
     44-. "<div>Checks /healthz</div><div style='font-size: 70%'>[HTTP]</div>" .->15
     44-. "<div>Sends alerts</div><div style='font-size: 70%'>[HTTPS / SMTP]</div>" .->8

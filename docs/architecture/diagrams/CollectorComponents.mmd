@@ -41,6 +41,13 @@ graph LR
         style 43 fill:#85bbf0,stroke:#5d82a8,color:#000000
       end
 
+      subgraph 44 ["Guard"]
+        style 44 fill:#ffffff,stroke:#2e6295,color:#2e6295
+
+        46["<div style='font-weight: bold'>Backup</div><div style='font-size: 70%; margin-top: 0px'>[Component: Python, sqlite3]</div><div style='font-size: 80%; margin-top:10px'>SQLite online backup into the<br />backup folder, rotation.</div>"]
+        style 46 fill:#85bbf0,stroke:#5d82a8,color:#000000
+      end
+
       48[("<div style='font-weight: bold'>Database</div><div style='font-size: 70%; margin-top: 0px'>[Container: SQLite (WAL)]</div><div style='font-size: 80%; margin-top:10px'>One file per installation:<br />raw payloads, 5-minute<br />frames, energy per 5 min /<br />hour / day, settings,<br />tariffs, costs, invoices,<br />goals, alarms, benchmarks,<br />analyses.</div>")]
       style 48 fill:#438dd5,stroke:#2e6295,color:#ffffff
       50["<div style='font-weight: bold'>Secrets file</div><div style='font-size: 70%; margin-top: 0px'>[Container: JSON file, mode 0600]</div><div style='font-size: 80%; margin-top:10px'>Deye App ID/Secret, e-mail,<br />SHA-256 of the password, LLM<br />key. Readable by the owner's<br />user only; never in the<br />database or the logs.</div>"]
@@ -65,5 +72,7 @@ graph LR
     43-. "<div>Rolls up demo energy</div><div style='font-size: 70%'></div>" .->36
     33-. "<div>CLI: check</div><div style='font-size: 70%'></div>" .->41
     33-. "<div>CLI: import-invoices</div><div style='font-size: 70%'></div>" .->42
+    38-. "<div>Copy before a migration<br />(shared code)</div><div style='font-size: 70%'>[Python import]</div>" .->46
+    46-. "<div>Online backup</div><div style='font-size: 70%'>[sqlite3]</div>" .->48
 
   end

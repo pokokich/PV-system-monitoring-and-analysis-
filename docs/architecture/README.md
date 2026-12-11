@@ -32,7 +32,10 @@ The road from the current version to 1.0.0 is in [`../roadmap-1.0.md`](../roadma
    A changed decision gets a new ADR that supersedes the old one; old ADRs are not rewritten.
 4. **New features are designed on the model first**: the pull request description names the containers and
    components it touches (and new ones, if any).
-5. **Level 4 is drawn only where it helps** (data model, flows that cross containers); the code itself is the rest of level 4.
+5. **Shared code is not a network call.** The guard and the web app import some collector modules (secrets, database,
+   invoice parser, demo generator). Those edges are labelled *(shared code)* / *Python import* in the component views;
+   implied relationships are off, so container views show only real runtime connections.
+6. **Level 4 is drawn only where it helps** (data model, flows that cross containers); the code itself is the rest of level 4.
 
 View and edit the model:
 

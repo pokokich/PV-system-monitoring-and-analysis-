@@ -10,6 +10,15 @@ graph LR
     subgraph 10 ["PV Monitor"]
       style 10 fill:#ffffff,stroke:#0b4884,color:#0b4884
 
+      subgraph 32 ["Collector"]
+        style 32 fill:#ffffff,stroke:#2e6295,color:#2e6295
+
+        38["<div style='font-weight: bold'>Database and migrations</div><div style='font-size: 70%; margin-top: 0px'>[Component: Python, sqlite3, SQL]</div><div style='font-size: 80%; margin-top:10px'>Opens SQLite in WAL mode,<br />applies migrations at start.</div>"]
+        style 38 fill:#85bbf0,stroke:#5d82a8,color:#000000
+        40["<div style='font-weight: bold'>Secrets</div><div style='font-size: 70%; margin-top: 0px'>[Component: Python]</div><div style='font-size: 80%; margin-top:10px'>Reads and writes the secrets<br />file (owner-only); keeps only<br />the SHA-256 of the Deye<br />password.</div>"]
+        style 40 fill:#85bbf0,stroke:#5d82a8,color:#000000
+      end
+
       subgraph 44 ["Guard"]
         style 44 fill:#ffffff,stroke:#2e6295,color:#2e6295
 
@@ -29,9 +38,12 @@ graph LR
       style 51 fill:#438dd5,stroke:#2e6295,color:#ffffff
     end
 
+    38-. "<div>Migrations</div><div style='font-size: 70%'>[sqlite3]</div>" .->48
+    38-. "<div>Copy before a migration<br />(shared code)</div><div style='font-size: 70%'>[Python import]</div>" .->46
     45-. "<div>Daily</div><div style='font-size: 70%'></div>" .->46
     45-. "<div>On problems</div><div style='font-size: 70%'></div>" .->47
     45-. "<div>GET /healthz</div><div style='font-size: 70%'>[HTTP]</div>" .->15
+    45-. "<div>Deye access present? (shared<br />code)</div><div style='font-size: 70%'>[Python import]</div>" .->40
     45-. "<div>Freshness, status</div><div style='font-size: 70%'>[sqlite3]</div>" .->48
     46-. "<div>Online backup</div><div style='font-size: 70%'>[sqlite3]</div>" .->48
     46-. "<div>Writes copies</div><div style='font-size: 70%'>[file]</div>" .->51
