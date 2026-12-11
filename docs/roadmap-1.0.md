@@ -1,6 +1,6 @@
 # Road to PV Monitor 1.0.0
 
-Status: **proposal, waiting for the maintainer's sign-off** (2026-12-11). Nothing below is built yet.
+Status: **accepted by the maintainer on 2026-12-11.** Work starts with 0.4.0.
 Architecture: [`architecture/`](architecture/README.md) (C4). Constraints that hold for every step:
 local-first, no hosting of anyone's data, 0 € running cost, read-only towards Deye, no stored passwords,
 AGPL-3.0, no sales or user targets, about one hour of maintainer time per evening.
@@ -88,7 +88,7 @@ Published when every release criterion below is met. Version number and semver p
 
 | # | Criterion | Checked by |
 |---|---|---|
-| 1 | Fresh install works on macOS arm64, macOS x64, Windows x64, Docker amd64 + arm64 | release workflow smoke test |
+| 1 | Fresh install works on macOS arm64, macOS x64, Windows x64, Docker amd64 + arm64 | release workflow smoke test (enough on its own, decided 2026-12-11) |
 | 2 | Upgrade from every release since 0.1.5 keeps all data and the same KPIs | CI upgrade test |
 | 3 | Export → import on another computer gives the same KPIs; restore from a daily copy works | CI round-trip test |
 | 4 | Read-only towards Deye; no password, key or token in the database, logs, export or diagnostics | CI tests |
@@ -104,7 +104,8 @@ Home Assistant add-on · live grid and outage detection through the local logger
 installation · invoice PDFs read by the owner's LLM · other inverter brands · signed apps (Apple 99 $/year) ·
 automatic in-place updates · phone app · the chat agent of the personal dashboard · GitHub Pages site.
 
-## Open questions for the maintainer
+## Decisions (2026-12-11)
 
-1. Is the definition of 1.0.0 and the "not in 1.0.0" list right (above all: one station per installation)?
-2. Can anyone test the Windows app on a real PC before 1.0.0, or is the CI smoke test enough?
+1. The definition of 1.0.0 and the "not in 1.0.0" list are accepted, including one station per installation.
+2. The automated smoke test of the packaged apps on GitHub's runners is enough; no manual test on a real Windows PC
+   is required for 1.0.0.
