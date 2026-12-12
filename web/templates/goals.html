@@ -97,7 +97,8 @@
 <div class="note box" id="method"></div>
 {% endblock %}
 {% block script %}
-const M1 = {{ mppt1|tojson }}, M2 = {{ mppt2|tojson }};
+const MPPTS = {{ mppts|tojson }};
+const chColor = (t, ch) => [t.roof, t.carport, t.mppt3, t.mppt4][ch - 1] || t.muted;
 const MONTH_NAMES = ["януари", "февруари", "март", "април", "май", "юни", "юли", "август", "септември", "октомври", "ноември", "декември"];
 const ICON = { met: "✓", on_track: "✓", at_risk: "!", behind: "✕", no_data: "–" };
 let G = null;
@@ -320,16 +321,13 @@ async function renderBench() {
       PV.line("PVGIS очакване", rows.map((r) => r.exp_pvgis), t.text2, { showSymbol: true, symbolSize: 6 }),
     ],
   }));
-  const arr = rows.filter((r) => r.p04_roof !== null || r.p04_carport !== null);
+  const arr = rows.filter((r) => MPPTS.some((x) => r[`p04_${x.ch}`] !== null));
   if (arr.length) {
     PV.chart("c-arrays", (t) => PV.base(t, {
       legend: PV.legend(t), tooltip: PV.tooltip(t, () => "%", 0),
       xAxis: PV.catAxis(t, arr.map((r) => r.label)), yAxis: PV.valueAxis(t, "%", { min: 0 }),
-      series: [
-        PV.line(M1, arr.map((r) => r.p04_roof), t.roof, { showSymbol: true }),
-        PV.line(M2, arr.map((r) => r.p04_carport), t.carport, { showSymbol: true,
-          markLine: { silent: true, symbol: "none", lineStyle: { color: t.muted, width: 1, type: "solid" }, label: { color: t.muted, formatter: "100%" }, data: [{ yAxis: 100 }] } }),
-      ],
+      series: MPPTS.map((x, i) => PV.line(x.name, arr.map((r) => r[`p04_${x.ch}`]), chColor(t, x.ch), { showSymbol: true,
+        ...(i === 0 ? { markLine: { silent: true, symbol: "none", lineStyle: { color: t.muted, width: 1, type: "solid" }, label: { color: t.muted, formatter: "100%" }, data: [{ yAxis: 100 }] } } : {}) })),
     }));
   } else PV.empty("c-arrays", "Няма данни по стрингове");
   const pl = rows.filter((r) => r.plan);
@@ -358,7 +356,7 @@ async function renderBench() {
       legend: PV.legend(t), tooltip: PV.tooltip(t, () => "%", 0, (h) => `${h}:00–${+h + 1}:00`),
       xAxis: PV.catAxis(t, hours.map(String), { axisLabel: { formatter: (v) => `${v}:00` } }), yAxis: PV.valueAxis(t, "%", { min: 0 }),
       series: Object.entries(prh).map(([name, o]) => PV.line(name, hours.map((h) => o[h] !== undefined ? o[h] * 100 : null),
-        name === M2 ? t.carport : t.roof, { showSymbol: true })),
+        chColor(t, (MPPTS.find((x) => x.name === name) || { ch: 1 }).ch), { showSymbol: true })),
     }));
   } else PV.empty("c-prh", "Още няма облъчване от Open-Meteo");
   const pr = G.calibration.pr || {};

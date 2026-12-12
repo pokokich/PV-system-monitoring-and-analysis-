@@ -15,6 +15,7 @@ import json
 import logging
 import os
 import random
+import re
 import threading
 import time
 from datetime import date, datetime, timedelta
@@ -27,7 +28,8 @@ log = logging.getLogger("collector")
 
 # /device/history (granularity 1) takes at most 5 points per call and Deye keeps it
 # only ~90 days back, so these are the points worth keeping from it. /device/latest
-# (live polling) stores all ~103 points regardless.
+# (live polling) stores all ~103 points regardless. The batches below are for a three-phase
+# two-input inverter; history_points() narrows and widens them to what this inverter reports.
 HISTORY_POINT_BATCHES = [
     ["DCPowerPV1", "DCPowerPV2", "DCVoltagePV1", "DCVoltagePV2", "TotalSolarPower"],
     ["DCCurrentPV1", "DCCurrentPV2", "TotalInverterOutputPower", "AC Temperature", "Temperature- Battery"],
@@ -38,6 +40,23 @@ HISTORY_POINT_BATCHES = [
      "DailyDischargingEnergy"],
     ["TotalActiveProduction", "TotalConsumption", "TotalEnergyBuy", "TotalChargeEnergy", "TotalDischargeEnergy"],
 ]
+PV_POINT = re.compile(r"^DC(Power|Voltage|Current)PV(\d+)$")
+
+
+def history_points(known: set[str], used_inputs: set[int]) -> list[list[str]]:
+    """The /device/history batches for this inverter: the usual points it reports (a single-phase one has
+    no L2/L3), and power, voltage and current of every PV input in use (1-4 or more; Deye lists PV3/PV4
+    on two-input models too, at 0 V, so an input counts only once it had a voltage, inputs 1-2 always)."""
+    if not known:
+        return HISTORY_POINT_BATCHES          # nothing seen yet: the defaults
+    base = [k for batch in HISTORY_POINT_BATCHES for k in batch if not PV_POINT.match(k) and k in known]
+    inputs = sorted({int(m.group(2)) for k in known if (m := PV_POINT.match(k))})
+    pv = [f"DC{q}PV{n}" for n in inputs if n <= 2 or n in used_inputs for q in ("Power", "Voltage", "Current")
+          if f"DC{q}PV{n}" in known]
+    points = pv + base
+    return [points[i:i + 5] for i in range(0, len(points), 5)]
+
+
 DEVICE_HISTORY_DAYS = 92          # Deye answers empty lists further back
 STATION_WINDOW_DAYS = 30          # /station/history/power window per call during backfill
 LOGGER_STEP_S = 300
@@ -102,10 +121,10 @@ class Collector:
     # ------------------------------------------------------------ discovery
     def discover(self) -> None:
         stations = self.call("discover", "/station/list", {}, self.client.station_list)["stationList"]
-        wanted = os.environ.get("DEYE_STATION_ID")
+        wanted = self.chosen()[0]
         st = next((s for s in stations if not wanted or str(s["id"]) == wanted), None)
         if st is None:
-            raise SystemExit("no station found for this account")
+            raise RuntimeError(f"station {wanted or '(any)'} not found in this Deye account")
         self.station_id = int(st["id"])
         self.db.execute(
             "INSERT INTO station (id, name, timezone, start_operating_ts, installed_kwp, meta_json, updated_at) "
@@ -120,11 +139,21 @@ class Collector:
                             lambda: self.client.station_devices([self.station_id]))
         for d in devices.get("deviceListItems", []):
             store.upsert_device(self.db, d)
-        wanted_sn = os.environ.get("DEYE_DEVICE_SN")
+        wanted_sn = self.chosen()[1]
         inverters = [d["deviceSn"] for d in devices.get("deviceListItems", []) if d.get("deviceType") == "INVERTER"]
         self.inverter_sn = wanted_sn or (inverters[0] if inverters else None)
         self.db.commit()
         log.info("station %s, inverter %s", self.station_id, self.inverter_sn)
+
+    def chosen(self) -> tuple[str | None, str | None]:
+        """The station and inverter the owner picked in the setup (DEYE_STATION_ID / DEYE_DEVICE_SN win);
+        None = the first of the account."""
+        return (os.environ.get("DEYE_STATION_ID") or appconf.get(self.db, "deye_station_id"),
+                os.environ.get("DEYE_DEVICE_SN") or appconf.get(self.db, "deye_device_sn"))
+
+    def choice_changed(self) -> bool:
+        st, sn = self.chosen()
+        return bool((st and str(self.station_id) != st) or (sn and self.inverter_sn != sn))
 
     def _seed_site(self, st: dict) -> None:
         """Coordinates and name from Deye, only where the owner has not set them."""
@@ -183,7 +212,7 @@ class Collector:
     def fetch_device_history_day(self, day: date, job: str, between: tuple[int, int] | None = None) -> int:
         """All HISTORY_POINT_BATCHES for one day; `between` limits which frames are kept."""
         frames: dict[int, list[dict]] = {}
-        for points in HISTORY_POINT_BATCHES:
+        for points in self.history_batches():
             req = {"deviceSn": self.inverter_sn, "granularity": 1, "startAt": day.isoformat(),
                    "endAt": day.isoformat(), "measurePoints": points}
             resp = self.call(job, "/device/history", req, lambda: self.client.device_history(
@@ -256,6 +285,15 @@ class Collector:
         if new:
             log.info("%d new inverter alarm(s)", new)
 
+    def history_batches(self) -> list[list[str]]:
+        known = {r[0] for r in self.db.execute("SELECT key FROM metric")}
+        used = set()
+        for key, mid in self.db.execute("SELECT key, id FROM metric WHERE key LIKE 'DCVoltagePV%'"):
+            m = PV_POINT.match(key)
+            if m and (self.db.execute("SELECT max(value) FROM measurement WHERE metric_id = ?", (mid,)).fetchone()[0] or 0) > 50:
+                used.add(int(m.group(2)))
+        return history_points(known, used)
+
     def poll_latest(self) -> int | None:
         req = {"deviceList": [self.inverter_sn]}
         resp = self.call("poll", "/device/latest", req, lambda: self.client.device_latest([self.inverter_sn]))
@@ -308,7 +346,13 @@ class Collector:
         self.fetch_monthly_totals(start, today, "backfill")
         log.info("daily and monthly totals stored")
 
-        # inverter points: only what Deye still keeps (~90 days), oldest first since it expires
+        # inverter points: only what Deye still keeps (~90 days), oldest first since it expires;
+        # one live frame first tells which points this inverter has (history_batches)
+        if self.inverter_sn and not self.db.execute("SELECT 1 FROM metric LIMIT 1").fetchone():
+            try:
+                self.poll_latest()
+            except DeyeApiError as exc:
+                log.warning("latest inverter frame before the backfill: %s", exc)
         day = max(start, today - timedelta(days=DEVICE_HISTORY_DAYS))
         done = set(json.loads(get_state(self.db, "backfill_device_days", "[]")))
         while day < today:
@@ -383,6 +427,9 @@ class Collector:
                 # the owner imported data or restored a copy: start again on the new data
                 # (station, metric ids and backfill state all come from the database)
                 self.check_generation()
+                if self.choice_changed():
+                    log.info("another station or inverter was chosen in the setup; starting the collector again")
+                    return
                 if self._secrets_stamp() != stamp:
                     stamp = self._secrets_stamp()
                     if not secrets.deye_ready():

@@ -163,9 +163,12 @@ def compute(conn, m) -> dict:
         if d.get("temp_inv_max") is not None:
             inv_daily_max[d["day"]] = d["temp_inv_max"]
 
-    # grid quality: outages (all three phases 0 V) and overvoltage (> 253 V, EN 50160 +10%)
-    volts: dict[int, list] = defaultdict(lambda: [None, None, None])
-    for i, key in enumerate(("GridVoltageL1", "GridVoltageL2", "GridVoltageL3")):
+    # grid quality: outages (every phase 0 V) and overvoltage (> 253 V, EN 50160 +10%). Only the phases
+    # that ever had a voltage count: a single-phase inverter may still report L2 and L3 as 0 V.
+    phase_keys = [k for k in ("GridVoltageL1", "GridVoltageL2", "GridVoltageL3") if k in metric_ids and (conn.execute(
+        "SELECT max(value) FROM measurement WHERE metric_id = ?", (metric_ids[k],)).fetchone()[0] or 0) > 50]
+    volts: dict[int, list] = defaultdict(lambda: [None] * len(phase_keys))
+    for i, key in enumerate(phase_keys):
         for ts, v in _series(conn, metric_ids, key):
             volts[ts][i] = v
     outages, over = defaultdict(int), defaultdict(int)
@@ -183,11 +186,12 @@ def compute(conn, m) -> dict:
             over[month(day)] += 1
 
     # clipping at the AC limit (I03): hours with the inverter output ≥ 97% of rated power
-    rated = 15000.0
+    # rated power: the owner's parameter, else what the inverter reports (RatedPower); unknown = no clipping figure
+    rated = m.rated_w
     for r in conn.execute("SELECT value FROM param WHERE key = 'inverter_rated_power_w' ORDER BY valid_from DESC LIMIT 1"):
         rated = r[0] or rated
     prev = None
-    for ts, p in _series(conn, metric_ids, "TotalInverterOutputPower"):
+    for ts, p in (_series(conn, metric_ids, "TotalInverterOutputPower") if rated else []):
         if prev is not None and ts - prev[0] <= MAX_GAP_S and prev[1] is not None and prev[1] >= 0.97 * rated:
             months[month(local_day(prev[0]))]["clip_h"] += (ts - prev[0]) / 3600
         prev = (ts, p)

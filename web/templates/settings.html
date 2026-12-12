@@ -29,9 +29,8 @@
   .hist li span:first-child { min-width: 90px; color: var(--text-secondary); }
   .hist li button { margin-left: auto; }
   .field-hint { color: var(--text-muted); font-size: 12px; }
-  .ro-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 4px 24px; font-size: 13px; }
-  .ro-list div { display: flex; justify-content: space-between; gap: 8px; border-bottom: 1px solid var(--grid); padding: 3px 0; }
-  .ro-list span:first-child { color: var(--text-secondary); }
+  details.how { margin-top: 8px; font-size: 13px; }
+  details.how summary { cursor: pointer; color: var(--text-secondary); }
 </style>
 
 <h1>Настройки</h1>
@@ -56,12 +55,22 @@
         <span>Пусни PDF тук или <b>избери файл</b></span>
       </label>
       <div class="preview" id="preview" hidden></div>
+      <p class="warn-box" id="pdf-missing" hidden>На този компютър няма програмата pdftotext, затова PDF не може да се прочете. В Docker образа я има; на Mac: <code>brew install poppler</code>. Иначе въведи фактурите ръчно или от CSV.</p>
     </div>
     <div class="card">
       <div class="card-head"><h2>Въведи фактура ръчно</h2></div>
       <p class="subtitle">Достатъчни са периодът, kWh по дневна и нощна тарифа и сумата за плащане. Данъчната основа се смята от сумата,
         ако не я въведеш (ДДС 20%). Ползва се за сметката по електромера и средната сметка преди и след PV.</p>
       <p><button type="button" class="btn primary" id="add-invoice">+ Нова фактура</button></p>
+      <details class="how">
+        <summary>Или много фактури наведнъж от CSV файл</summary>
+        <p class="field-hint">Първият ред са имената на колоните: period_from, period_to, day_kwh, night_kwh, total и по желание invoice_no, issued, tax_base (стават и от, до, ден, нощ, сума, номер). Разделител запетая, точка и запетая или табулация; датите като 2026-01-31 или 31.01.2026; при „;“ десетична запетая. Без нощна тарифа пиши 0 в night_kwh.</p>
+        <label class="drop" id="csv-drop">
+          <input type="file" id="csv-file" accept=".csv,text/csv,text/plain">
+          <span>Пусни CSV тук или <b>избери файл</b></span>
+        </label>
+        <div class="preview" id="csv-preview"></div>
+      </details>
       <div id="gaps"></div>
     </div>
   </div>
@@ -438,6 +447,33 @@ async function load() {
   renderDevice();
 }
 load();
+// ------------------------------------------------------------ invoices from CSV
+let csvText = null;
+async function csvSend(save) {
+  return send("POST", `settings/invoices/csv${save ? "?save=true" : ""}`, { csv: csvText });
+}
+function csvShow(r) {
+  const rows = r.rows.map((x) => `<tr><td>${x.line}</td>${x.invoice ? `<td>${PV.fmtDate(x.invoice.period_from)} – ${PV.fmtDate(x.invoice.period_to)}</td>
+    <td>${PV.num(x.invoice.day_kwh, 0)} / ${PV.num(x.invoice.night_kwh, 0)}</td><td>${PV.num(x.invoice.total_ccy, 2)}</td><td>ок</td>`
+    : `<td colspan="3"></td><td class="txt">${PV.esc(x.error)}</td>`}</tr>`).join("");
+  $("csv-preview").innerHTML = `<div class="table-wrap"><table class="data"><thead><tr><th>Ред</th><th>Период</th><th>kWh ден / нощ</th><th>Сума</th><th class="txt"></th></tr></thead><tbody>${rows}</tbody></table></div>` +
+    (r.saved ? `<p class="ok-box">Записани фактури: ${r.saved}</p>` : r.valid ? `<p><button type="button" class="btn primary" id="csv-save">Запиши ${r.valid} фактури</button></p>` : "") +
+    `<p class="form-error" id="csv-error" role="alert"></p>`;
+  if ($("csv-save")) $("csv-save").onclick = async () => {
+    try { csvShow(await csvSend(true)); csvText = null; load(); } catch (err) { $("csv-error").textContent = err.message; }
+  };
+}
+async function csvFile(file) {
+  csvText = await file.text();
+  try { csvShow(await csvSend(false)); }
+  catch (err) { $("csv-preview").innerHTML = `<p class="form-error" role="alert">${PV.esc(err.message)}</p>`; }
+}
+$("csv-file").addEventListener("change", (e) => { if (e.target.files[0]) csvFile(e.target.files[0]); e.target.value = ""; });
+["dragenter", "dragover"].forEach((ev) => $("csv-drop").addEventListener(ev, (e) => { e.preventDefault(); $("csv-drop").classList.add("over"); }));
+["dragleave", "drop"].forEach((ev) => $("csv-drop").addEventListener(ev, (e) => { e.preventDefault(); $("csv-drop").classList.remove("over"); }));
+$("csv-drop").addEventListener("drop", (e) => { const f = e.dataTransfer.files[0]; if (f) csvFile(f); });
+PV.api("settings/invoices/pdf-support").then((x) => { $("pdf-missing").hidden = x.pdftotext; }).catch(() => null);
+
 // ------------------------------------------------------------ data: export, import, restore
 const MB = (b) => `${PV.num(b / 1e6, b < 1e7 ? 1 : 0)} MB`;
 async function loadData() {

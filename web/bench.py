@@ -21,6 +21,7 @@ SOC_FULL = 98.0
 SOC_FREE = 95.0
 MIN_POA_WM2 = 100.0
 MIN_CAL_KWH = 20.0          # expected kWh needed before an hour-of-day PR is trusted
+CHANNELS = (1, 2, 3, 4)     # MPPT (PV) inputs the pages know: Deye's DCPowerPV1..4
 
 
 def _in(a: dict, day: str) -> bool:
@@ -39,7 +40,7 @@ def enrich(conn, m) -> None:
     arrays = m.arrays
     pvgis = {(r["array_id"], r["month"]): r for r in conn.execute("SELECT * FROM pvgis_monthly")}
     params = {r["key"]: r["value"] for r in conn.execute("SELECT key, value FROM param ORDER BY valid_from")}
-    ac_limit_kwh = (params.get("inverter_rated_power_w") or 15000) / 1000  # per hour
+    ac_limit_kwh = (params.get("inverter_rated_power_w") or m.rated_w or 1e9) / 1000  # per hour; unknown = no limit
     current = [a for a in arrays if a["valid_to"] is None]
     monthly: dict[tuple[str, str], dict[int, float]] = defaultdict(dict)   # (kind, kpi) -> month -> value
     for r in conn.execute("SELECT kind, kpi_id, period, value FROM benchmark WHERE value IS NOT NULL"):
@@ -54,7 +55,7 @@ def enrich(conn, m) -> None:
     for day, d in days.items():
         dt = date.fromisoformat(day)
         dim = calendar.monthrange(dt.year, dt.month)[1]
-        d.update(exp_pvgis=0.0, exp_pvgis_now=0.0, exp_pvgis1=None, exp_pvgis2=None, ghi=None, poa_kwp=0.0,
+        d.update(exp_pvgis=0.0, exp_pvgis_now=0.0, exp_pvgis1=None, exp_pvgis2=None, exp_pvgis3=None, exp_pvgis4=None, ghi=None, poa_kwp=0.0,
                  exp_wx=0.0, exp_wx_missing=0.0, free_exp=0.0, free_act=0.0, curtailed=0.0, wx_hours=0, wx_ok=False, pvgis_ok=True,
                  plan=plan[dt.month] / dim if dt.month in plan else None,
                  legacy_pv=legacy_pv[dt.month] / dim if dt.month in legacy_pv else None)
@@ -68,8 +69,9 @@ def enrich(conn, m) -> None:
             e = _kwp(a) * p["kwh_per_kwp"] / dim
             if active:
                 d["exp_pvgis"] += e
-                if a["mppt_channel"] in (1, 2):
-                    d[f"exp_pvgis{a['mppt_channel']}"] = e
+                if a["mppt_channel"] in CHANNELS:
+                    k = f"exp_pvgis{a['mppt_channel']}"
+                    d[k] = (d[k] or 0.0) + e
             if a in current:
                 d["exp_pvgis_now"] += e
         if not any(_in(a, day) for a in arrays):
@@ -92,8 +94,8 @@ def enrich(conn, m) -> None:
 
     # ------------------------------------------------------------ per-string energy per hour (inverter frames)
     metric_ids = {r["key"]: r["id"] for r in conn.execute("SELECT id, key FROM metric")}
-    string_h: dict[int, dict[int, float]] = {1: defaultdict(float), 2: defaultdict(float)}
-    for ch in (1, 2):
+    string_h: dict[int, dict[int, float]] = {ch: defaultdict(float) for ch in CHANNELS}
+    for ch in CHANNELS:
         mid = metric_ids.get(f"DCPowerPV{ch}")
         if mid is None:
             continue

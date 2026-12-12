@@ -23,6 +23,13 @@
   <div class="table-wrap"><table class="data" id="t-check"></table></div>
 </div>
 <div class="card">
+  <div class="card-head"><h2>Какво дава твоят инвертор</h2></div>
+  <p class="subtitle">Точките, които дашбордът ползва. Каквото инверторът не дава, се показва като „няма данни“, не като нула.</p>
+  <div class="ro-list" id="compat-head"></div>
+  <ul class="guard-list" id="compat-list"></ul>
+  <p class="field-hint">Работи ли всичко при теб? Сподели модела в GitHub (Issues), за да влезе в таблицата „Тествани модели“ в README.</p>
+</div>
+<div class="card">
   <div class="card-head"><h2>Последни заявки на колектора</h2></div>
   <div class="table-wrap"><table class="data" id="t-ingest"></table></div>
 </div>
@@ -46,6 +53,26 @@ async function guardCard() {
   add("info", g.backup_ts ? `Последен архив: ${new Date(g.backup_ts * 1000).toLocaleString(PV.locale)}` : "Още няма архив.");
 }
 guardCard();
+async function compatCard() {
+  const c = await PV.api("compat");
+  const i = c.inverter;
+  const row = (k, v) => `<div><span>${k}</span><span translate="no">${v}</span></div>`;
+  document.getElementById("compat-head").innerHTML =
+    row(PV.t("Модел (productId в Deye)"), PV.esc(i.model || "–")) +
+    row(PV.t("Номинална мощност"), i.rated_kw ? `${PV.num(i.rated_kw, 1)} kW` : "–") +
+    row(PV.t("Фази"), i.phases ? String(i.phases) : "–") +
+    row(PV.t("MPPT входове в употреба"), i.mppts.length ? i.mppts.map((x) => `PV${x.ch} (${PV.num(x.peak_kw, 1)} kW)`).join(", ") : "–") +
+    row(PV.t("Точки от инвертора"), `${c.points_with_values} / ${c.points}`);
+  const ul = document.getElementById("compat-list");
+  ul.innerHTML = "";
+  c.features.forEach((f) => {
+    const li = document.createElement("li");
+    li.className = f.ok ? "ok" : "info";
+    li.textContent = f.ok ? f.name : `${f.name}: ${f.reported ? "инверторът я дава, но винаги е 0" : "твоят инвертор не я дава"}. Без нея няма ${f.without}.`;
+    ul.appendChild(li);
+  });
+}
+compatCard().catch(() => null);
 async function render(state) {
   const [k, q] = await Promise.all([PV.api("kpi", PV.range()), PV.api("quality", PV.range())]);
   const K = k.kpis;

@@ -229,10 +229,73 @@ def setup_deye(x: DeyeIn):
                                      for s in stations]}
 
 
+@router.get("/api/setup/deye/stations")
+def deye_stations():
+    """The stations of the account with their inverters (read-only), and which one this installation uses."""
+    try:
+        client = DeyeClient(DeyeConfig.from_env(), timeout=20, min_interval=1.0)
+        stations = client.station_list().get("stationList") or []
+        ids = [s["id"] for s in stations if s.get("id")]
+        devices = client.station_devices(ids).get("deviceListItems") or [] if ids else []
+    except KeyError:
+        raise HTTPException(409, "Първо свържи Deye") from None
+    except (DeyeApiError, OSError, ValueError) as exc:
+        raise HTTPException(502, f"Deye не отговори: {exc}") from None
+    conn = data.connect()
+    try:
+        chosen = (os.environ.get("DEYE_STATION_ID") or appconf.get(conn, "deye_station_id"),
+                  os.environ.get("DEYE_DEVICE_SN") or appconf.get(conn, "deye_device_sn"))
+        collecting = conn.execute("SELECT station_id FROM station_frame LIMIT 1").fetchone()
+    finally:
+        conn.close()
+    return {
+        "stations": [{"id": s["id"], "name": " ".join(str(s.get("name") or "").split()) or str(s["id"]),
+                      "kwp": s.get("installedCapacity"),
+                      "inverters": [{"sn": d.get("deviceSn"), "model": d.get("productId")} for d in devices
+                                    if d.get("stationId") == s["id"] and d.get("deviceType") == "INVERTER"]}
+                     for s in stations if s.get("id")],
+        "chosen": {"station_id": chosen[0], "device_sn": chosen[1]},
+        "collecting_station": collecting[0] if collecting else None,
+        "pinned": bool(os.environ.get("DEYE_STATION_ID") or os.environ.get("DEYE_DEVICE_SN")),
+    }
+
+
+class ChoiceIn(BaseModel):
+    station_id: int = Field(gt=0)
+    device_sn: str | None = Field(None, max_length=40, pattern=r"^[A-Za-z0-9_-]*$")
+
+
+@router.put("/api/setup/deye/choice")
+def deye_choice(x: ChoiceIn):
+    """One station per installation: the choice can change only before data from another station exists."""
+    if os.environ.get("DEYE_STATION_ID") or os.environ.get("DEYE_DEVICE_SN"):
+        raise HTTPException(409, "Станцията е зададена в .env (DEYE_STATION_ID) и се сменя там")
+    conn = data.connect()
+    try:
+        other = conn.execute("SELECT 1 FROM station_frame WHERE station_id != ? LIMIT 1", (x.station_id,)).fetchone()
+    finally:
+        conn.close()
+    if other:
+        raise HTTPException(409, "Тази инсталация вече пази данни от друга станция. За втора система ползвай отделна "
+                                 "инсталация (отделна папка с данни или отделен Docker).")
+
+    def fn(c):
+        for k, v in (("deye_station_id", str(x.station_id)), ("deye_device_sn", x.device_sn or None)):
+            c.execute("INSERT INTO app_setting (key, value, updated_at) VALUES (?, ?, ?) "
+                      "ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
+                      (k, v, settings.now()))
+    settings.write(fn)
+    return {"ok": True}
+
+
 def _fill_from_deye(stations: list[dict]) -> None:
     """Right after the access works: the station's coordinates, so the setup page shows them at once
     (the collector stores the station itself at its next start). Coordinates the owner entered are kept."""
-    wanted = os.environ.get("DEYE_STATION_ID")
+    conn = data.connect()
+    try:
+        wanted = os.environ.get("DEYE_STATION_ID") or appconf.get(conn, "deye_station_id")
+    finally:
+        conn.close()
     st = next((s for s in stations if not wanted or str(s.get("id")) == wanted), None)
     if not st or not st.get("id"):
         return

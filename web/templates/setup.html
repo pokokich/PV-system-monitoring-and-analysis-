@@ -95,6 +95,16 @@
       <div class="actions"><button class="btn primary" type="submit">Провери и запази</button><span id="deye-busy" class="field-hint"></span></div>
       <p class="form-error" id="deye-error" role="alert"></p>
     </form>
+    <div id="choice-box" hidden>
+      <h3>Станция и инвертор</h3>
+      <p class="field-hint">Една инсталация следи една станция. Ако акаунтът има няколко, избери коя; за втора система пусни отделна инсталация.</p>
+      <div class="row">
+        <label>Станция <select id="choice-station"></select></label>
+        <label>Инвертор <select id="choice-inverter"></select></label>
+      </div>
+      <div class="actions"><button class="btn" type="button" id="choice-save">Запази избора</button><span id="choice-state" class="field-hint"></span></div>
+      <p class="form-error" id="choice-error" role="alert"></p>
+    </div>
     <div class="state" id="demo-box"><b>Още нямаш App ID?</b> <span>Разгледай дашборда с примерни данни (измислена система), преди да свържеш своята.</span>
       <button class="btn" type="button" id="demo-start">Разгледай с примерни данни</button></div>
     <div class="wiz-foot"><button class="btn" type="button" data-prev>Назад</button><button class="btn" type="button" data-next>Пропусни</button><button class="btn primary" type="button" data-next id="deye-next" disabled>Напред</button></div>
@@ -337,6 +347,7 @@ async function load() {
   $("deye-region").value = d.region in d.regions ? d.region : "custom";
   $("deye-url-l").hidden = $("deye-region").value !== "custom";
   $("deye-next").disabled = !d.ready;
+  if (d.ready) loadChoice();
   // 3 installation
   const since = S.station?.since || T?.pv_start || "";
   $("inst-since").value = $("inst-since").value || since || todayIso();
@@ -500,6 +511,30 @@ $("deye-form").addEventListener("submit", async (ev) => {
   } catch (err) { $("deye-error").textContent = err.message; }
   finally { $("deye-busy").textContent = ""; }
 });
+let CH = null;
+async function loadChoice() {
+  try { CH = await PV.api("setup/deye/stations"); } catch (err) { $("choice-box").hidden = true; return; }
+  const several = CH.stations.length > 1 || CH.stations.some((s) => s.inverters.length > 1);
+  $("choice-box").hidden = !several && !CH.chosen.station_id;
+  const cur = CH.chosen.station_id || String(CH.collecting_station || CH.stations[0]?.id || "");
+  $("choice-station").innerHTML = CH.stations.map((s) => `<option value="${s.id}" ${String(s.id) === cur ? "selected" : ""}>${e(s.name)}${s.kwp ? ` (${PV.num(s.kwp, 2)} kWp)` : ""}</option>`).join("");
+  fillInverters();
+  $("choice-save").disabled = CH.pinned;
+  $("choice-state").textContent = CH.pinned ? PV.t("Изборът е зададен в .env (DEYE_STATION_ID).") : "";
+}
+function fillInverters() {
+  const s = CH.stations.find((x) => String(x.id) === $("choice-station").value) || { inverters: [] };
+  $("choice-inverter").innerHTML = `<option value="">${e(PV.t("първият"))}</option>` + s.inverters.map((i) =>
+    `<option value="${e(i.sn)}" ${i.sn === CH.chosen.device_sn ? "selected" : ""}>${e(i.sn)}${i.model ? ` · ${e(i.model)}` : ""}</option>`).join("");
+}
+$("choice-station").onchange = fillInverters;
+$("choice-save").onclick = async () => {
+  $("choice-error").textContent = "";
+  try {
+    await send("PUT", "setup/deye/choice", { station_id: +$("choice-station").value, device_sn: $("choice-inverter").value || null });
+    $("choice-state").textContent = PV.t("Запазено. Събирането продължава с избраната станция до няколко минути.");
+  } catch (err) { $("choice-error").textContent = err.message; }
+};
 $("demo-start").onclick = async () => {
   $("deye-error").textContent = "";
   $("demo-start").disabled = true; $("demo-start").textContent = PV.t("Подготвям примерните данни…");

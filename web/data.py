@@ -20,6 +20,8 @@ from collector.tariffs import zone as tariff_zone
 
 from . import bench, health
 
+CHANNELS = bench.CHANNELS
+
 DB_PATH = os.environ.get("DB_PATH", str(Path(__file__).resolve().parents[1] / "data" / "pv.sqlite"))
 # The installation's zone (setting `timezone`, else TZ, else the computer's); build() refreshes it.
 TZ = appconf.DynamicZone(appconf.timezone_from_db(DB_PATH))
@@ -93,6 +95,20 @@ class Model:
     site: tuple[float, float] | None = None                 # latitude, longitude (params site_lat / site_lon)
     bench: dict = field(default_factory=dict)
     health: dict = field(default_factory=dict)
+    metric_keys: frozenset = frozenset()                    # every point the inverter has reported
+    channel_peak: dict = field(default_factory=dict)        # MPPT input -> highest DC power seen, W
+    phases: int | None = None                               # grid phases with a voltage (None: unknown)
+    rated_w: float | None = None                            # the inverter's rated power (RatedPower)
+
+    def mppts(self) -> list[dict]:
+        """The MPPT inputs in use: an array is entered on it, or it has produced power. Deye reports
+        DCPowerPV1..4 even on a two-input inverter (the unused ones stay at 0), so presence alone says nothing."""
+        names: dict[int, str] = {}
+        for a in sorted(self.arrays, key=lambda a: a["valid_from"]):
+            if a["mppt_channel"] in CHANNELS:
+                names[a["mppt_channel"]] = a["name"]
+        used = set(names) | {ch for ch, w in self.channel_peak.items() if (w or 0) > 50}
+        return [{"ch": ch, "name": names.get(ch) or f"PV{ch}"} for ch in sorted(used)]
 
     def range(self, start: str, end: str) -> list[dict]:
         return [self.days[d] for d in self.order if start <= d <= end]
@@ -126,7 +142,8 @@ def _empty_day(day: str) -> dict:
         "bad_soc": 0, "bad_load": 0, "pv_night": 0,
         "temp_batt_max": None, "temp_batt_avg": None, "temp_batt_dh35": None, "temp_batt_dh40": None,
         "temp_inv_max": None, "temp_inv_avg": None,
-        "pv1": None, "pv2": None, "kwp": 0.0, "kwp1": 0.0, "kwp2": 0.0, "batt_kwh": 0.0,
+        "pv1": None, "pv2": None, "pv3": None, "pv4": None,
+        "kwp": 0.0, "kwp1": 0.0, "kwp2": 0.0, "kwp3": 0.0, "kwp4": 0.0, "batt_kwh": 0.0,
         "soc_min_normal": 30.0,
     }
 
@@ -208,8 +225,8 @@ def build(conn: sqlite3.Connection) -> Model:
         arr = arrays.at(day)
         d["kwp"] = sum(a["panels"] * a["panel_wp"] / 1000 for a in arr)
         for a in arr:
-            if a["mppt_channel"] in (1, 2):
-                d[f"kwp{a['mppt_channel']}"] = a["panels"] * a["panel_wp"] / 1000
+            if a["mppt_channel"] in CHANNELS:      # two arrays on one input (parallel strings) add up
+                d[f"kwp{a['mppt_channel']}"] += a["panels"] * a["panel_wp"] / 1000
         bat = batteries.at(day)
         if bat:
             d["batt_kwh"] = bat[-1]["modules"] * bat[-1]["kwh_per_module"]
@@ -281,6 +298,22 @@ def build(conn: sqlite3.Connection) -> Model:
 
     # Inverter points (Deye keeps their history ~90 days, so they start later than the station frames)
     metric_ids = {r["key"]: r["id"] for r in conn.execute("SELECT id, key FROM metric")}
+    m.metric_keys = frozenset(metric_ids)
+
+    def peak(key: str) -> float | None:
+        mid = metric_ids.get(key)
+        return conn.execute("SELECT max(value) FROM measurement WHERE metric_id = ?", (mid,)).fetchone()[0] if mid else None
+
+    m.channel_peak = {ch: peak(f"DCPowerPV{ch}") for ch in CHANNELS if f"DCPowerPV{ch}" in metric_ids}
+    volts = [peak(f"GridVoltageL{n}") for n in (1, 2, 3) if f"GridVoltageL{n}" in metric_ids]
+    m.phases = sum(1 for v in volts if (v or 0) > 50) or None
+    if "RatedPower" in metric_ids:
+        row = conn.execute("SELECT value FROM measurement WHERE metric_id = ? ORDER BY ts DESC LIMIT 1",
+                           (metric_ids["RatedPower"],)).fetchone()
+        m.rated_w = row[0] if row and row[0] else None
+    row = conn.execute("SELECT value FROM param WHERE key = 'inverter_rated_power_w' ORDER BY valid_from DESC LIMIT 1").fetchone()
+    if row and row[0]:
+        m.rated_w = row[0]                  # the owner's own figure wins
 
     def series(key: str):
         mid = metric_ids.get(key)
@@ -288,7 +321,7 @@ def build(conn: sqlite3.Connection) -> Model:
             return []
         return conn.execute("SELECT ts, value FROM measurement WHERE metric_id = ? ORDER BY ts", (mid,)).fetchall()
 
-    for key, name in (("DCPowerPV1", "pv1"), ("DCPowerPV2", "pv2")):
+    for key, name in ((f"DCPowerPV{ch}", f"pv{ch}") for ch in CHANNELS):
         prev = None
         for ts, w in series(key):
             if prev is not None and ts - prev[0] <= MAX_GAP_S and w is not None and prev[1] is not None:

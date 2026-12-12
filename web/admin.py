@@ -6,7 +6,11 @@ here talks to Deye.
 """
 from __future__ import annotations
 
+import csv
+import io
 import json
+import re
+import shutil
 import subprocess
 import tempfile
 from datetime import date, timedelta
@@ -516,7 +520,8 @@ def parse_pdf(content: bytes) -> inv_parser.Invoice:
         try:
             text = inv_parser.pdf_text(path)
         except FileNotFoundError:
-            raise HTTPException(500, "Липсва pdftotext (poppler-utils) на сървъра")
+            raise HTTPException(500, "Липсва програмата pdftotext (poppler). Има я в Docker образа; на Mac: brew install poppler. "
+                                     "Иначе въведи фактурата ръчно или от CSV.")
         except subprocess.CalledProcessError:
             raise HTTPException(400, "PDF файлът не може да се прочете")
     try:
@@ -544,6 +549,101 @@ def preview(inv: inv_parser.Invoice) -> dict:
             "energy_ccy": r2(inv.eur(sum(ln["amount"] for ln in inv.lines if ln["kind"] == "energy"))),
             "network_ccy": r2(inv.eur(sum(ln["amount"] for ln in inv.lines if ln["kind"] in inv_parser.NETWORK.values()))),
             "lines": len(inv.lines), "checks": checks}
+
+
+# ---------------------------------------------------------------- invoices from a CSV file (any utility)
+CSV_COLUMNS = {   # accepted header names (lower case) -> field
+    "period_from": "period_from", "from": "period_from", "от": "period_from", "период от": "period_from",
+    "period_to": "period_to", "to": "period_to", "до": "period_to", "период до": "period_to",
+    "day_kwh": "day_kwh", "day": "day_kwh", "ден": "day_kwh", "дневна": "day_kwh",
+    "night_kwh": "night_kwh", "night": "night_kwh", "нощ": "night_kwh", "нощна": "night_kwh",
+    "total": "total_ccy", "total_ccy": "total_ccy", "amount": "total_ccy", "сума": "total_ccy",
+    "invoice_no": "invoice_no", "number": "invoice_no", "номер": "invoice_no",
+    "issued": "issued", "дата": "issued", "tax_base": "tax_base_ccy", "tax_base_ccy": "tax_base_ccy", "основа": "tax_base_ccy",
+}
+MAX_CSV_BYTES, MAX_CSV_ROWS = 1_000_000, 500
+DMY = re.compile(r"^(\d{1,2})[./](\d{1,2})[./](\d{4})$")
+
+
+def _csv_value(field: str, v: str, decimal_comma: bool) -> str:
+    v = (v or "").strip()
+    if field in ("period_from", "period_to", "issued") and (m := DMY.match(v)):
+        return f"{m.group(3)}-{int(m.group(2)):02d}-{int(m.group(1)):02d}"
+    if field.endswith(("_kwh", "_ccy")):
+        v = v.replace("\u00a0", "").replace(" ", "")
+        if decimal_comma:
+            v = v.replace(".", "").replace(",", ".")
+    return v
+
+
+def parse_invoice_csv(text: str) -> list[dict]:
+    """Rows of a CSV with a header (period_from, period_to, day_kwh, night_kwh, total and optional invoice_no,
+    issued, tax_base; Bulgarian names too). Comma, semicolon or tab; dates YYYY-MM-DD or DD.MM.YYYY; with ";"
+    a decimal comma. Each row: the invoice or its error."""
+    if len(text.encode()) > MAX_CSV_BYTES:
+        raise HTTPException(413, "Файлът е над 1 MB")
+    text = text.lstrip("\ufeff")
+    first = text.splitlines()[0] if text.strip() else ""
+    delim = max((";", ",", "\t"), key=first.count)
+    rows = list(csv.reader(io.StringIO(text), delimiter=delim))
+    if len(rows) < 2:
+        raise HTTPException(400, "CSV файлът няма редове с данни")
+    head = [CSV_COLUMNS.get(h.strip().lower()) for h in rows[0]]
+    missing = [f for f in ("period_from", "period_to", "day_kwh", "night_kwh", "total_ccy") if f not in head]
+    if missing:
+        raise HTTPException(400, "Липсват колони: " + ", ".join(missing))
+    if len(rows) - 1 > MAX_CSV_ROWS:
+        raise HTTPException(413, f"Най-много {MAX_CSV_ROWS} фактури наведнъж")
+    out = []
+    for n, row in enumerate(rows[1:], start=2):
+        if not any(c.strip() for c in row):
+            continue
+        body = {f: _csv_value(f, v, delim == ";") for f, v in zip(head, row) if f}
+        try:
+            out.append({"line": n, "invoice": manual_invoice(body), "error": None})
+        except HTTPException as exc:
+            out.append({"line": n, "invoice": None, "error": exc.detail})
+    return out
+
+
+@router.get("/api/settings/invoices/pdf-support")
+def pdf_support():
+    return {"pdftotext": shutil.which("pdftotext") is not None}
+
+
+@router.post("/api/settings/invoices/csv")
+async def upload_invoice_csv(request: Request, save: bool = False):
+    """Body: {"csv": text}. save=false shows what was read; save=true stores every valid row that does not
+    overlap an invoice already entered (or another row of the file) and reports the rest."""
+    body = await request.json()
+    text = body.get("csv") if isinstance(body, dict) else None
+    if not isinstance(text, str):
+        raise HTTPException(400, "Липсва съдържанието на CSV файла")
+    rows = parse_invoice_csv(text)
+    conn = data.connect()
+    try:
+        for r_ in rows:
+            x = r_["invoice"]
+            if x and (o := overlap(conn, x["period_from"], x["period_to"], None)):
+                r_["error"], r_["invoice"] = overlap_error(o).detail, None
+    finally:
+        conn.close()
+    taken: list[tuple[str, str]] = []
+    for r_ in rows:
+        x = r_["invoice"]
+        if x and any(x["period_from"] <= b and x["period_to"] >= a for a, b in taken):
+            r_["error"], r_["invoice"] = "Периодът се застъпва с друг ред от файла", None
+        elif x:
+            taken.append((x["period_from"], x["period_to"]))
+    out = {"rows": rows, "valid": sum(1 for r_ in rows if r_["invoice"]), "saved": 0}
+    if save and out["valid"]:
+        def fn(c):
+            for r_ in rows:
+                if r_["invoice"]:
+                    store_manual(c, r_["invoice"], None)
+        settings.write(fn)
+        out["saved"] = out["valid"]
+    return out
 
 
 @router.post("/api/settings/invoices/pdf")

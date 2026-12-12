@@ -233,7 +233,7 @@ async function load() {
       sub: `спрямо ${PV.num(H.params.health_inv_ref_temp_c, 0)} °C; само за ${IF.months_with_data} месеца (лято и есен)` },
     { code: "I04", label: "Очакван живот на инвертора", value: PV.num(IF.life_years, 1), unit: "години", conditional: true,
       sub: `при проектни ${PV.num(H.params.health_inv_design_life_years, 0)} години` },
-    { code: "I03", label: "Време на максимална мощност 15 kW", value: PV.num(last.clip_h, 1), unit: "ч" },
+    { code: "I03", label: "Време на максимална мощност", value: {{ rated_kw|tojson }} ? PV.num(last.clip_h, 1) : "–", unit: "ч", sub: {{ rated_kw|tojson }} ? `инвертор ${PV.num({{ rated_kw|tojson }}, 1)} kW` : "номиналът на инвертора не е известен" },
     { code: "I09", label: "Прекъсвания на мрежата", value: String(M.reduce((a, r) => a + r.outages, 0)), unit: "бр.", sub: "от инверторните данни" },
     { code: "I08", label: "Пренапрежение в мрежата (над 253 V)", value: String(M.reduce((a, r) => a + r.overvoltage_frames, 0)), unit: "кадъра", sub: "от инверторните данни" },
   ]);

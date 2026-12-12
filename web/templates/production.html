@@ -3,7 +3,7 @@
 {% block day_filter %}<span class="sep"></span><label>Ден за детайл <input type="date" id="day" min="{{ first_day }}" max="{{ last_day }}"></label>{% endblock %}
 {% block content %}
 <h1>Производство</h1>
-<p class="lead">PV добив общо и по MPPT входове на инвертора (PV1 = <b>{{ mppt1 }}</b>, PV2 = <b>{{ mppt2 }}</b>) и самият инвертор. Данните по стрингове и температурите идват от инвертора; Deye пази тази история само ~90 дни назад, затова започват по-късно от останалите.</p>
+<p class="lead">PV добив общо и по MPPT входове на инвертора ({% for x in mppts %}PV{{ x.ch }} = <b translate="no">{{ x.name }}</b>{% if not loop.last %}, {% endif %}{% else %}още няма данни по входове{% endfor %}) и самият инвертор. Данните по стрингове и температурите идват от инвертора; Deye пази тази история само ~90 дни назад, затова започват по-късно от останалите.</p>
 
 <div class="grid2">
   <div class="card">
@@ -12,7 +12,7 @@
     <div class="sun-arc" id="sun-arc" role="img"></div>
   </div>
   <div class="card">
-    <div class="card-head"><h2>PV1 срещу PV2</h2><span class="code">P02</span></div>
+    <div class="card-head"><h2>Добив по MPPT входове</h2><span class="code">P02</span></div>
     <p class="subtitle" id="race-sub">специфичен добив за периода, kWh/kWp</p>
     <div class="race" id="race"></div>
   </div>
@@ -64,7 +64,10 @@
 {% block script %}
 // Sunrise and sunset (NOAA approximation) at the installation, in minutes after midnight UTC.
 const SITE = { lat: {{ site_lat if site_lat is not none else 'null' }}, lon: {{ site_lon if site_lon is not none else 'null' }} };
-const M1 = {{ mppt1|tojson }}, M2 = {{ mppt2|tojson }};
+const MPPTS = {{ mppts|tojson }}, RATED_KW = {{ rated_kw|tojson }};
+const chColor = (t, ch) => [t.roof, t.carport, t.mppt3, t.mppt4][ch - 1] || t.muted;
+const chCss = (ch) => ["var(--c-roof)", "var(--c-carport)", "var(--c-mppt3)", "var(--c-mppt4)"][ch - 1] || "var(--text-muted)";
+const chName = (x) => `${x.name} (PV${x.ch})`;
 function sunUtcMinutes(d) {
   const rad = Math.PI / 180, start = Date.UTC(d.getUTCFullYear(), 0, 0);
   const g = 2 * Math.PI / 365 * ((d - start) / 864e5 - 1);
@@ -108,13 +111,15 @@ async function renderSun() {
   document.getElementById("sun-stamp").textContent = night ? "нощ" : `сега ${hm(now)}`;
 }
 
-function renderRace(K) {
-  const rows = [[`${M1} (PV1)`, K.P02r.value, "var(--c-roof)"], [`${M2} (PV2)`, K.P02c.value, "var(--c-carport)"]];
-  const max = Math.max(...rows.map((r) => r[1] || 0), 1) * 1.1;
+function renderRace(mppts) {
   const el = document.getElementById("race");
-  el.innerHTML = rows.map(([name, v, c]) => `<div><div class="row"><span><span class="sw" style="background:${c}"></span>${PV.esc(name)}</span><b>${PV.num(v, 1)}</b></div>` +
-    `<div class="track"><div class="fill" style="background:${c}" data-w="${(v || 0) / max * 100}"></div></div></div>`).join("") +
-    (K.P02r.value && K.P02c.value ? `<p class="note">PV2 дава ${PV.num(K.P02c.value / K.P02r.value * 100, 0)}% от добива на PV1 на kWp; разликата идва от ориентацията, наклона и сянката.</p>` : "");
+  if (!mppts.length) { el.innerHTML = `<p class="muted">Още няма данни по MPPT входове. Въведи панелите в Настройки или изчакай първите данни от инвертора.</p>`; return; }
+  const max = Math.max(...mppts.map((x) => x.specific || 0), 1) * 1.1;
+  const best = mppts.reduce((a, x) => ((x.specific || 0) > (a.specific || 0) ? x : a), mppts[0]);
+  el.innerHTML = mppts.map((x) => `<div><div class="row"><span><span class="sw" style="background:${chCss(x.ch)}"></span><span translate="no">${PV.esc(x.name)}</span> (PV${x.ch})</span><b>${PV.num(x.specific, 1)}</b></div>` +
+    `<div class="track"><div class="fill" style="background:${chCss(x.ch)}" data-w="${(x.specific || 0) / max * 100}"></div></div></div>`).join("") +
+    (mppts.length > 1 && best.specific ? `<p class="note">${mppts.filter((x) => x !== best && x.specific).map((x) =>
+      `PV${x.ch} дава ${PV.num(x.specific / best.specific * 100, 0)}% от добива на PV${best.ch} на kWp.`).join(" ")} Разликата идва от ориентацията, наклона и сянката.</p>` : "");
   requestAnimationFrame(() => requestAnimationFrame(() => el.querySelectorAll(".fill").forEach((f) => { f.style.width = `${f.dataset.w}%`; })));
 }
 
@@ -123,13 +128,12 @@ async function render(state) {
     PV.api("kpi", PV.range()), PV.api("series", PV.range()), PV.api("inverter", { day: state.day }),
   ]);
   const K = k.kpis, T = k.totals;
-  renderRace(K);
+  renderRace(k.mppts);
   PV.tiles("tiles", [
     { code: "E01", label: "PV производство", value: PV.num(T.pv, 0), unit: "kWh" },
     { code: "P01", label: "Добив на kWp (специфичен)", value: PV.num(K.P01.value, 1), unit: "kWh/kWp", sub: `${PV.num(T.pv / Math.max(T.day_frac, 1), 1)} kWh на ден` },
-    { code: "E09", label: "Пикова PV мощност", value: PV.num((T.pv_peak_w || 0) / 1000, 2), unit: "kW", sub: "инвертор 15 kW AC" },
-    { code: "P02", label: "PV1, специфичен добив", value: PV.num(K.P02r.value, 1), unit: "kWh/kWp", sub: `${PV.num(T.pv1, 0)} kWh за ${T.string_days} дни с данни` },
-    { code: "P02", label: "PV2, специфичен добив", value: PV.num(K.P02c.value, 1), unit: "kWh/kWp", sub: `${PV.num(T.pv2, 0)} kWh за ${T.string_days} дни с данни` },
+    { code: "E09", label: "Пикова PV мощност", value: PV.num((T.pv_peak_w || 0) / 1000, 2), unit: "kW", sub: RATED_KW ? `инвертор ${PV.num(RATED_KW, 1)} kW` : "" },
+    ...k.mppts.map((x) => ({ code: "P02", label: `PV${x.ch}, специфичен добив`, value: PV.num(x.specific, 1), unit: "kWh/kWp", sub: `${PV.num(x.kwh, 0)} kWh за ${T.string_days} дни с данни` })),
     { code: "I04", label: "Инвертор, макс. температура", value: PV.num(K.I04.value, 1), unit: "°C", sub: `средно ${PV.num(K.I04a.value, 1)} °C` },
     { code: "I06", label: "Наличност на данните", value: PV.num(K.I06.value, 1), unit: "%", title: K.I06.note, sub: "по наличие на кадри" },
     { code: "I07", label: "Аларми на инвертора", value: PV.num(K.I07.value, 0), unit: "", sub: "всички от Deye; обяснения в „Здраве“" },
@@ -148,26 +152,26 @@ async function render(state) {
     xAxis: PV.catAxis(t, x), yAxis: PV.valueAxis(t, "kWh/kWp"),
     series: [
       PV.line("Цялата система", rows.map((r) => r.specific), t.muted, { lineStyle: { width: 2, color: t.muted, type: [6, 4] } }),
-      PV.line(`${M1} (PV1)`, rows.map((r) => r.specific1), t.roof),
-      PV.line(`${M2} (PV2)`, rows.map((r) => r.specific2), t.carport),
+      ...MPPTS.map((x) => PV.line(chName(x), rows.map((r) => r[`specific${x.ch}`]), chColor(t, x.ch))),
     ],
   }));
 
   const S = inv.series;
   document.getElementById("mppt-sub").textContent = `kW, DC вход на инвертора, ${PV.fmtDate(state.day)}`;
-  const hasInv = S.DCPowerPV1.length > 0;
+  const chs = inv.mppts.filter((x) => (S[`DCPowerPV${x.ch}`] || []).length);
+  const hasInv = chs.length > 0;
   const noData = hasInv ? null : `Няма инверторни данни за ${PV.fmtDate(state.day)} (Deye пази историята по стрингове ~90 дни).`;
   ["c-mppt", "c-volt", "c-amp", "c-invtemp"].forEach((id) => PV.empty(id, noData));
   if (hasInv) {
     const kw = (a) => a.map(([ts, v]) => [ts, v === null ? null : v / 1000]);
-    const two = (id, a, b, unit, digits) => PV.chart(id, (t) => PV.base(t, {
+    const perCh = (id, q, unit, digits, f = (a) => a) => PV.chart(id, (t) => PV.base(t, {
       legend: PV.legend(t), tooltip: PV.tooltip(t, () => unit, digits),
       xAxis: PV.timeAxis(t), yAxis: PV.valueAxis(t, unit),
-      series: [PV.line(`${M1} (PV1)`, a, t.roof), PV.line(`${M2} (PV2)`, b, t.carport)],
+      series: chs.map((x) => PV.line(chName(x), f(S[`DC${q}PV${x.ch}`] || []), chColor(t, x.ch))),
     }));
-    two("c-mppt", kw(S.DCPowerPV1), kw(S.DCPowerPV2), "kW", 2);
-    two("c-volt", S.DCVoltagePV1, S.DCVoltagePV2, "V", 0);
-    two("c-amp", S.DCCurrentPV1, S.DCCurrentPV2, "A", 1);
+    perCh("c-mppt", "Power", "kW", 2, kw);
+    perCh("c-volt", "Voltage", "V", 0);
+    perCh("c-amp", "Current", "A", 1);
     PV.chart("c-invtemp", (t) => PV.base(t, {
       tooltip: PV.tooltip(t, () => "°C", 1), grid: { left: 8, right: 20, top: 24, bottom: 8, containLabel: true },
       xAxis: PV.timeAxis(t), yAxis: PV.valueAxis(t, "°C", { scale: true }),

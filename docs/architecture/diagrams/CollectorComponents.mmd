@@ -17,7 +17,7 @@ graph LR
       subgraph 33 ["Collector"]
         style 33 fill:#ffffff,stroke:#2e6295,color:#2e6295
 
-        34["<div style='font-weight: bold'>Collector loop</div><div style='font-size: 70%; margin-top: 0px'>[Component: Python]</div><div style='font-size: 80%; margin-top:10px'>Discovery, backfill of gaps,<br />polling with jitter, hourly<br />alarms and benchmarks; CLI<br />commands (check,<br />import-invoices, external)<br />and the one-off probe.</div>"]
+        34["<div style='font-weight: bold'>Collector loop</div><div style='font-size: 70%; margin-top: 0px'>[Component: Python]</div><div style='font-size: 80%; margin-top:10px'>Discovery of the station and<br />inverter chosen in setup,<br />backfill of gaps, polling<br />with jitter, hourly alarms<br />and benchmarks; asks Deye's<br />history only for the points<br />this inverter reports; CLI<br />commands (check,<br />import-invoices, external)<br />and the one-off probe.</div>"]
         style 34 fill:#85bbf0,stroke:#5d82a8,color:#000000
         35["<div style='font-weight: bold'>Deye client</div><div style='font-size: 70%; margin-top: 0px'>[Component: Python, urllib]</div><div style='font-size: 80%; margin-top:10px'>Token, throttling, retries.<br />Allowlist of monitoring and<br />read-only config endpoints;<br />/order, /strategy,<br />/device/register,<br />/config/update refused before<br />any request.</div>"]
         style 35 fill:#85bbf0,stroke:#5d82a8,color:#000000

@@ -179,10 +179,7 @@ def site_context(m: data.Model) -> dict:
         parts.append(f"{num_bg(kwp)} kWp")
     if kwh:
         parts.append(f"{num_bg(kwh)} kWh")
-    mppt = {}
-    for a in sorted(m.arrays, key=lambda a: a["valid_from"]):
-        if a["mppt_channel"] in (1, 2):
-            mppt[a["mppt_channel"]] = a["name"]
+    mppts = m.mppts()
     def pack(b):
         return f"{b['modules']} × {num_bg(b['kwh_per_module'])} kWh = {num_bg(b['modules'] * b['kwh_per_module'])} kWh"
     batts = [b for b in m.batteries if b["modules"] and b["kwh_per_module"]]
@@ -193,7 +190,8 @@ def site_context(m: data.Model) -> dict:
     ccy_code = (st.get("currency") or "EUR").upper()
     return {"tz_name": data.TZ.key, "site_name": site_name, "brand_line": " · ".join(parts) or "Deye", "ccy": appconf.currency_symbol(ccy_code),
             "ccy_code": ccy_code, "lang_default": st.get("language") or "", "app_version": __version__, "demo_active": demo.active(),
-            "mppt1": mppt.get(1, "PV1"), "mppt2": mppt.get(2, "PV2"), "has_mppt2": 2 in mppt,
+            "mppts": mppts,
+            "rated_kw": round(m.rated_w / 1000, 1) if m.rated_w else None, "phases": m.phases,
             "batt_desc": batt_desc, "batt_changes": changes,
             "site_lat": m.site[0] if m.site else None, "site_lon": m.site[1] if m.site else None}
 
@@ -294,6 +292,9 @@ def api_kpi(start: str | None = Query(None, alias="from"), end: str | None = Que
         out["payback"]["scenario_date"] = base["date"]
         out["payback"]["scenario_annual"] = base["annual"]
     out["totals"] = {k: r(v, 3) if not isinstance(v, bool) else v for k, v in out["totals"].items()}
+    t = out["totals"]
+    out["mppts"] = [{**x, "kwh": t.get(f"pv{x['ch']}"), "specific": r(t.get(f"specific{x['ch']}"), 2),
+                     "p04": r(t.get(f"p04_{x['ch']}"), 1)} for x in m.mppts()]
     out["payback"] = {k: r(v, 2) if not isinstance(v, (list, dict)) else v
                       for k, v in out["payback"].items() if k != "forecast"}
     for v in out["kpis"].values():
@@ -315,14 +316,15 @@ def series_row(label: str, rows: list[dict]) -> dict:
     out.update({
         "self_sufficiency": r(s["self_sufficiency"], 1), "self_consumption": r(s["self_consumption"], 1),
         "night_coverage": r(s["night_coverage"], 1), "coverage": r(s["coverage"], 1),
-        "specific": r(s["specific"], 3), "pv1": r(s["pv1"], 3), "pv2": r(s["pv2"], 3),
-        "specific1": r(s["specific1"], 3), "specific2": r(s["specific2"], 3),
+        "specific": r(s["specific"], 3),
+        **{f"pv{ch}": r(s[f"pv{ch}"], 3) for ch in data.CHANNELS},
+        **{f"specific{ch}": r(s[f"specific{ch}"], 3) for ch in data.CHANNELS},
+        **{f"p04_{ch}": r(s[f"p04_{ch}"], 1) for ch in data.CHANNELS},
         "soc_min": s["soc_min"], "soc_max": s["soc_max"], "t_full": s["t_full"],
         "temp_batt_max": s["temp_batt_max"], "temp_batt_avg": r(s["temp_batt_avg"], 1),
         "temp_inv_max": s["temp_inv_max"], "temp_inv_avg": r(s["temp_inv_avg"], 1),
         "temp_batt_dh35": r(s["temp_batt_dh35"], 1), "bad": s["bad_soc"] + s["bad_load"] + s["pv_night"],
-        "metered": s["metered_days"], "pr": r(s["pr"], 1), "p04": r(s["p04"], 1), "p04_roof": r(s["p04_1"], 1),
-        "p04_carport": r(s["p04_2"], 1), "curtailed_share": r(s["curtailed_share"], 1), "f10": r(s["f10"], 1),
+        "metered": s["metered_days"], "pr": r(s["pr"], 1), "p04": r(s["p04"], 1), "curtailed_share": r(s["curtailed_share"], 1), "f10": r(s["f10"], 1),
         "b04": r(s["b04"], 1), "wx_days": s["wx_days"],
     })
     if not s["wx_days"]:
@@ -369,8 +371,8 @@ def api_power(day: str | None = None):
             "columns": ["ts", "pv_kw", "load_kw", "grid_kw", "battery_kw", "soc"]}
 
 
-STRING_KEYS = ("DCPowerPV1", "DCPowerPV2", "DCVoltagePV1", "DCVoltagePV2", "DCCurrentPV1", "DCCurrentPV2",
-               "Temperature- Battery", "AC Temperature")
+STRING_KEYS = tuple(f"DC{q}PV{ch}" for ch in data.CHANNELS for q in ("Power", "Voltage", "Current")) + (
+    "Temperature- Battery", "AC Temperature")
 
 
 @app.get("/api/inverter")
@@ -393,7 +395,7 @@ def api_inverter(day: str | None = None):
                 out[key] = []
     finally:
         conn.close()
-    return {"day": day, "series": out}
+    return {"day": day, "series": out, "mppts": m.mppts()}
 
 
 @app.get("/api/profile")
@@ -527,6 +529,40 @@ def api_now():
             "grid_kw": f["wire_w"] / 1000 if f["wire_w"] is not None else None,
             "battery_kw": f["battery_w"] / 1000 if f["battery_w"] is not None else None,
             "soc": f["soc"], "battery_temp": temps["Temperature- Battery"], "inverter_temp": temps["AC Temperature"]}
+
+
+# What the dashboard uses from the inverter, and what is lost without it (Quality page, "Tested models" in the README)
+COMPAT_FEATURES = [
+    ("Мощност, напрежение и ток по MPPT входове", ("DCPowerPV1",), "графиките по входове на „Производство“"),
+    ("Температура на батерията", ("Temperature- Battery",), "топлинното стареене на батерията в „Здраве“"),
+    ("Температура на инвертора", ("AC Temperature",), "температурите на инвертора в „Производство“ и „Здраве“"),
+    ("Напрежение на мрежата", ("GridVoltageL1",), "прекъсванията и пренапрежението в „Здраве“"),
+    ("Изходна мощност на инвертора", ("TotalInverterOutputPower",), "времето на максимална мощност (I03)"),
+    ("Номинална мощност", ("RatedPower",), "границата на инвертора; въведи я ръчно в Настройки → Модели и параметри"),
+    ("SOC от BMS", ("BMSSOC",), "сравнението на SOC на инвертора и на BMS"),
+]
+
+
+@app.get("/api/compat")
+def api_compat():
+    """The inverter as the collector sees it: model, power, phases, PV inputs in use, and which points
+    the dashboard needs are there (a point counts once it has had a value other than 0)."""
+    m = data.model()
+    conn = data.connect()
+    try:
+        dev = conn.execute("SELECT sn, product_id FROM device WHERE type = 'INVERTER' ORDER BY first_seen DESC LIMIT 1").fetchone()
+        live = {r[0] for r in conn.execute(
+            "SELECT key FROM metric WHERE EXISTS (SELECT 1 FROM measurement x WHERE x.metric_id = metric.id AND x.value != 0)")}
+    finally:
+        conn.close()
+    return {
+        "inverter": {"sn": dev[0] if dev else None, "model": dev[1] if dev else None,
+                     "rated_kw": round(m.rated_w / 1000, 1) if m.rated_w else None, "phases": m.phases,
+                     "mppts": [{**x, "peak_kw": r((m.channel_peak.get(x["ch"]) or 0) / 1000, 2)} for x in m.mppts()]},
+        "points": len(m.metric_keys), "points_with_values": len(live),
+        "features": [{"name": name, "ok": any(k in live for k in keys), "reported": any(k in m.metric_keys for k in keys),
+                      "without": without} for name, keys, without in COMPAT_FEATURES],
+    }
 
 
 @app.get("/api/quality")
