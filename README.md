@@ -109,7 +109,8 @@ later, there or in *Settings*.
    Deye's sign-in needs), with the other values, in `data/secrets.json` (readable by your user only). The collector starts
    within a minute and downloads the history Deye still has. With Docker you can put the same values in `.env` instead
    (`DEYE_EMAIL`, `DEYE_PASSWORD` or `DEYE_PASSWORD_SHA256`, `DEYE_APP_ID`, `DEYE_APP_SECRET`, `DEYE_BASE_URL`); `.env`
-   always wins. No App ID yet? **Explore with sample data** opens the demo.
+   always wins. If the account has several stations or inverters, pick the one this installation follows (one station
+   per installation; for a second system run a second installation). No App ID yet? **Explore with sample data** opens the demo.
 3. **Installation**: location (filled from Deye when it is there; used for PVGIS and weather), the panels on each MPPT
    input (count, Wp, tilt, orientation) and the battery (modules, kWh per module, minimum SOC). Deye does not provide these.
 4. **Costs**: what the system cost (one total, or each part with its date), for the payback.
@@ -167,9 +168,25 @@ configure one, your AI provider.
 
 ## Invoices
 
-Electricity invoices can be entered by hand (period, kWh day/night, amount) in *Settings*; they let the dashboard use the
-utility meter where Deye's grid measurement is incomplete. PDF upload currently recognises Electrohold (Bulgaria) invoices
-and needs `pdftotext` (included in the Docker image); parsers for other utilities are welcome as contributions.
+Electricity invoices can be entered by hand (period, kWh day/night, amount) in *Settings*, or many at once from a **CSV
+file** with the columns `period_from, period_to, day_kwh, night_kwh, total` (optional `invoice_no, issued, tax_base`;
+comma, semicolon or tab; dates `2026-01-31` or `31.01.2026`). They let the dashboard use the utility meter where Deye's
+grid measurement is incomplete. PDF upload currently recognises Electrohold (Bulgaria) invoices and needs `pdftotext`:
+included in the Docker image; for the desktop app install poppler (`brew install poppler` on a Mac), otherwise use CSV.
+Parsers for other utilities are welcome as contributions.
+
+## Tested models
+
+The dashboard reads what the inverter reports and adapts: 1 to 4 PV (MPPT) inputs, single- or three-phase; points the
+inverter does not provide show as "no data", not zero. *Data quality → What your inverter provides* lists them.
+
+| Inverter | Phases | PV inputs | Battery | Status | Reported by |
+|---|---|---|---|---|---|
+| SUN-15K-SG01HP3-EU-AM2 | 3 | 2 | BOS-G LFP | works | maintainer |
+| single-phase, 1 input (demo data) | 1 | 1 | yes | all pages tested in CI | tests |
+| three-phase, 4 inputs (demo data) | 3 | 4 | yes | all pages tested in CI | tests |
+
+Tried another model? Open an issue with the *What your inverter provides* card, and it goes into this table.
 
 ## Moving, export and restore
 

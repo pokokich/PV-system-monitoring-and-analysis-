@@ -56,7 +56,7 @@ workspace "PV Monitor" "Local-first monitoring and analysis for Deye solar syste
             }
 
             web = container "Dashboard web app" "Serves the pages and a JSON API over the database; first-run setup; the only writer of manual data (settings, goals, invoices); runs the AI analysis on request." "Python 3.12, FastAPI, Uvicorn, Jinja2" {
-                routes = component "Pages and JSON API" "11 pages, /healthz and the read API; setup, settings, demo and update routers are mounted here (about 48 /api routes in all). Opens the database at start, which also applies migrations." "FastAPI" {
+                routes = component "Pages and JSON API" "11 pages, /healthz and the read API; setup, settings, demo, update and data-transfer routers are mounted here (about 58 /api routes in all). Opens the database at start, which also applies migrations." "FastAPI" {
                     properties {
                         "code" "web/app.py"
                     }
@@ -66,12 +66,12 @@ workspace "PV Monitor" "Local-first monitoring and analysis for Deye solar syste
                         "code" "web/security.py"
                     }
                 }
-                setup = component "Setup wizard" "Seven steps: language and currency, Deye access test, installation, costs, tariff, goals, AI provider." "Python" {
+                setup = component "Setup wizard" "Seven steps: language and currency, Deye access test and the choice of station and inverter (one station per installation), installation, costs, tariff, goals, AI provider." "Python" {
                     properties {
                         "code" "web/setup.py"
                     }
                 }
-                admin = component "Settings API" "Dated records of panels, battery, tariffs, CAPEX/OPEX, parameters; invoices (manual or Electrohold PDF)." "Python" {
+                admin = component "Settings API" "Dated records of panels, battery, tariffs, CAPEX/OPEX, parameters; invoices (manual, CSV file or Electrohold PDF)." "Python" {
                     properties {
                         "code" "web/admin.py"
                     }
@@ -81,7 +81,7 @@ workspace "PV Monitor" "Local-first monitoring and analysis for Deye solar syste
                         "code" "web/settings.py"
                     }
                 }
-                datamodel = component "Data access and day model" "Read-only queries; builds the per-day model every KPI is computed from." "Python, sqlite3" {
+                datamodel = component "Data access and day model" "Read-only queries; builds the per-day model every KPI is computed from, with the MPPT inputs in use (1-4), the grid phases and the rated power taken from what the inverter reports." "Python, sqlite3" {
                     properties {
                         "code" "web/data.py"
                     }
@@ -144,7 +144,7 @@ workspace "PV Monitor" "Local-first monitoring and analysis for Deye solar syste
             }
 
             collector = container "Collector" "Signs in to Deye, backfills station power for the whole history and device points for ~90 days, polls every 5-7 minutes, reads alarms hourly, integrates energy, fetches benchmarks." "Python 3.12, standard library (+ pdftotext for invoice PDFs)" {
-                loop = component "Collector loop" "Discovery, backfill of gaps, polling with jitter, hourly alarms and benchmarks; CLI commands (check, import-invoices, external) and the one-off probe." "Python" {
+                loop = component "Collector loop" "Discovery of the station and inverter chosen in setup, backfill of gaps, polling with jitter, hourly alarms and benchmarks; asks Deye's history only for the points this inverter reports; CLI commands (check, import-invoices, external) and the one-off probe." "Python" {
                     properties {
                         "code" "collector/main.py,collector/probe.py"
                     }
@@ -297,7 +297,7 @@ workspace "PV Monitor" "Local-first monitoring and analysis for Deye solar syste
         pvmon.web.admin -> pvmon.collector.invoices "Parses invoice PDFs (shared code)" "Python import"
         pvmon.web.setup -> pvmon.web.settingswriter "Saves settings"
         pvmon.web.setup -> pvmon.collector.secretsmod "Saves access (shared code)" "Python import"
-        pvmon.web.setup -> pvmon.collector.deyeclient "Tests access (shared code)" "Python import"
+        pvmon.web.setup -> pvmon.collector.deyeclient "Tests access, lists stations and inverters (shared code)" "Python import"
         pvmon.web.setup -> pvmon.web.llmadapter "Tests the model"
         pvmon.web.kpi -> pvmon.web.datamodel "Day model"
         pvmon.web.goals -> pvmon.web.datamodel "Day model"

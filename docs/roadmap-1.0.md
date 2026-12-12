@@ -58,7 +58,7 @@ Exit: installations from 0.1.5 and 0.2.2 (and so 0.3.0) survive the upgrade in C
 1. **Station and inverter choice** in setup step 2 when the account has several (today: the first one).
 2. **Data points discovered, not hard-coded**: PV inputs 1-4 (or more), single-phase and three-phase, missing points
    shown as "not provided by your inverter" instead of zeros.
-3. **Compatibility report** (which points the inverter gives) in the diagnostics; a "Tested models" table in the README
+3. **Compatibility report** (which points the inverter gives) on the *Data quality* page (the 0.6 diagnostics will include it); a "Tested models" table in the README
    filled from user reports.
 4. **Invoices without a parser**: CSV import (period, kWh day/night, amount) next to the manual form; the desktop app
    says clearly that PDF import needs Docker (or bundles a PDF reader if that is small and free).

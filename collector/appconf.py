@@ -14,6 +14,12 @@ from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 
+def deye_choice(conn: sqlite3.Connection) -> tuple[str | None, str | None]:
+    """The station and inverter picked in the setup (DEYE_STATION_ID / DEYE_DEVICE_SN win); None = not picked."""
+    return (os.environ.get("DEYE_STATION_ID") or get(conn, "deye_station_id"),
+            os.environ.get("DEYE_DEVICE_SN") or get(conn, "deye_device_sn"))
+
+
 def get(conn: sqlite3.Connection, key: str, default: str | None = None) -> str | None:
     try:
         row = conn.execute("SELECT value FROM app_setting WHERE key = ?", (key,)).fetchone()

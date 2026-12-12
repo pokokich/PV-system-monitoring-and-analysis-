@@ -95,6 +95,16 @@
       <div class="actions"><button class="btn primary" type="submit">Провери и запази</button><span id="deye-busy" class="field-hint"></span></div>
       <p class="form-error" id="deye-error" role="alert"></p>
     </form>
+    <div id="choice-box" hidden>
+      <h3>Станция и инвертор</h3>
+      <p class="field-hint">Една инсталация следи една станция. Ако акаунтът има няколко, избери коя; за втора система пусни отделна инсталация.</p>
+      <div class="row">
+        <label>Станция <select id="choice-station"></select></label>
+        <label>Инвертор <select id="choice-inverter"></select></label>
+      </div>
+      <div class="actions"><button class="btn" type="button" id="choice-save">Запази избора</button><span id="choice-state" class="field-hint"></span></div>
+      <p class="form-error" id="choice-error" role="alert"></p>
+    </div>
     <div class="state" id="demo-box"><b>Още нямаш App ID?</b> <span>Разгледай дашборда с примерни данни (измислена система), преди да свържеш своята.</span>
       <button class="btn" type="button" id="demo-start">Разгледай с примерни данни</button></div>
     <div class="wiz-foot"><button class="btn" type="button" data-prev>Назад</button><button class="btn" type="button" data-next>Пропусни</button><button class="btn primary" type="button" data-next id="deye-next" disabled>Напред</button></div>
@@ -276,7 +286,7 @@ function marks() {
   return done;
 }
 document.querySelectorAll("#wiz-nav button").forEach((b) => { b.onclick = () => go(+b.dataset.go); });
-document.querySelectorAll("[data-next]").forEach((b) => { b.onclick = () => go(step + 1); });
+document.querySelectorAll("[data-next]").forEach((b) => { b.onclick = async () => { if (step !== 2 || await choiceReady()) go(step + 1); }; });
 document.querySelectorAll("[data-prev]").forEach((b) => { b.onclick = () => go(step - 1); });
 
 // ---------------------------------------------------------------- night windows
@@ -337,6 +347,7 @@ async function load() {
   $("deye-region").value = d.region in d.regions ? d.region : "custom";
   $("deye-url-l").hidden = $("deye-region").value !== "custom";
   $("deye-next").disabled = !d.ready;
+  if (d.ready) loadChoice();
   // 3 installation
   const since = S.station?.since || T?.pv_start || "";
   $("inst-since").value = $("inst-since").value || since || todayIso();
@@ -500,6 +511,46 @@ $("deye-form").addEventListener("submit", async (ev) => {
   } catch (err) { $("deye-error").textContent = err.message; }
   finally { $("deye-busy").textContent = ""; }
 });
+let CH = null;
+async function loadChoice() {
+  try { CH = await PV.api("setup/deye/stations"); }
+  catch (err) { $("choice-error").textContent = err.message; $("choice-box").hidden = !S.deye?.ready; return; }
+  const cur = CH.chosen.station_id || String(CH.collecting_station || CH.stations[0]?.id || "");
+  $("choice-station").innerHTML = CH.stations.map((s) => `<option value="${s.id}" ${String(s.id) === cur ? "selected" : ""}>${e(s.name)}${s.kwp ? ` (${PV.num(s.kwp, 2)} kWp)` : ""}</option>`).join("");
+  await fillInverters();
+  $("choice-save").disabled = CH.pinned;
+  $("choice-state").textContent = CH.pinned ? PV.t("Изборът е зададен в .env (DEYE_STATION_ID).") : "";
+}
+async function fillInverters() {
+  $("choice-error").textContent = "";
+  let inv = [];
+  try { inv = (await PV.api(`setup/deye/inverters?station_id=${encodeURIComponent($("choice-station").value)}`)).inverters; }
+  catch (err) { $("choice-error").textContent = err.message; }
+  CH.several = CH.stations.length > 1 || inv.length > 1;
+  CH.needSn = inv.length > 1;
+  $("choice-box").hidden = !CH.several && !CH.chosen.station_id;
+  // one inverter: "the first" is it; several: the owner has to pick one (the collector waits until then)
+  $("choice-inverter").innerHTML = (inv.length > 1 ? "" : `<option value="">${e(PV.t("първият"))}</option>`) + inv.map((i) =>
+    `<option value="${e(i.sn)}" ${i.sn === CH.chosen.device_sn ? "selected" : ""}>${e(i.sn)}${i.model ? ` · ${e(i.model)}` : ""}</option>`).join("");
+}
+$("choice-station").onchange = fillInverters;
+async function saveChoice() {
+  $("choice-error").textContent = "";
+  try {
+    await send("PUT", "setup/deye/choice", { station_id: +$("choice-station").value, device_sn: $("choice-inverter").value || null });
+    CH.chosen.station_id = $("choice-station").value;
+    CH.chosen.device_sn = $("choice-inverter").value || null;
+    $("choice-state").textContent = PV.t("Запазено. Събирането продължава с избраната станция до няколко минути.");
+    return true;
+  } catch (err) { $("choice-error").textContent = err.message; return false; }
+}
+$("choice-save").onclick = saveChoice;
+// "Next" from step 2 keeps what the selects show: with several stations or inverters nothing is collected without it
+async function choiceReady() {
+  if (!CH || CH.pinned || !CH.several || $("choice-box").hidden) return true;
+  if (CH.chosen.station_id && (!CH.needSn || CH.chosen.device_sn)) return true;
+  return saveChoice();
+}
 $("demo-start").onclick = async () => {
   $("deye-error").textContent = "";
   $("demo-start").disabled = true; $("demo-start").textContent = PV.t("Подготвям примерните данни…");

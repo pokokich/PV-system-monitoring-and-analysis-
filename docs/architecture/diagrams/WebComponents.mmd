@@ -24,17 +24,17 @@ graph LR
       subgraph 15 ["Dashboard web app"]
         style 15 fill:#ffffff,stroke:#2e6295,color:#2e6295
 
-        16["<div style='font-weight: bold'>Pages and JSON API</div><div style='font-size: 70%; margin-top: 0px'>[Component: FastAPI]</div><div style='font-size: 80%; margin-top:10px'>11 pages, /healthz and the<br />read API; setup, settings,<br />demo and update routers are<br />mounted here (about 48 /api<br />routes in all). Opens the<br />database at start, which also<br />applies migrations.</div>"]
+        16["<div style='font-weight: bold'>Pages and JSON API</div><div style='font-size: 70%; margin-top: 0px'>[Component: FastAPI]</div><div style='font-size: 80%; margin-top:10px'>11 pages, /healthz and the<br />read API; setup, settings,<br />demo, update and<br />data-transfer routers are<br />mounted here (about 58 /api<br />routes in all). Opens the<br />database at start, which also<br />applies migrations.</div>"]
         style 16 fill:#85bbf0,stroke:#5d82a8,color:#000000
         17["<div style='font-weight: bold'>Write guard</div><div style='font-size: 70%; margin-top: 0px'>[Component: Python]</div><div style='font-size: 80%; margin-top:10px'>Every POST/PUT/PATCH/DELETE<br />from a browser page must come<br />from the dashboard's own<br />origin (requests without<br />Origin/Referer, e.g. curl on<br />the same machine, pass);<br />optional WRITE_PASSWORD.</div>"]
         style 17 fill:#85bbf0,stroke:#5d82a8,color:#000000
-        18["<div style='font-weight: bold'>Setup wizard</div><div style='font-size: 70%; margin-top: 0px'>[Component: Python]</div><div style='font-size: 80%; margin-top:10px'>Seven steps: language and<br />currency, Deye access test,<br />installation, costs, tariff,<br />goals, AI provider.</div>"]
+        18["<div style='font-weight: bold'>Setup wizard</div><div style='font-size: 70%; margin-top: 0px'>[Component: Python]</div><div style='font-size: 80%; margin-top:10px'>Seven steps: language and<br />currency, Deye access test<br />and the choice of station and<br />inverter (one station per<br />installation), installation,<br />costs, tariff, goals, AI<br />provider.</div>"]
         style 18 fill:#85bbf0,stroke:#5d82a8,color:#000000
-        19["<div style='font-weight: bold'>Settings API</div><div style='font-size: 70%; margin-top: 0px'>[Component: Python]</div><div style='font-size: 80%; margin-top:10px'>Dated records of panels,<br />battery, tariffs, CAPEX/OPEX,<br />parameters; invoices (manual<br />or Electrohold PDF).</div>"]
+        19["<div style='font-weight: bold'>Settings API</div><div style='font-size: 70%; margin-top: 0px'>[Component: Python]</div><div style='font-size: 80%; margin-top:10px'>Dated records of panels,<br />battery, tariffs, CAPEX/OPEX,<br />parameters; invoices (manual,<br />CSV file or Electrohold PDF).</div>"]
         style 19 fill:#85bbf0,stroke:#5d82a8,color:#000000
         20["<div style='font-weight: bold'>Settings writer</div><div style='font-size: 70%; margin-top: 0px'>[Component: Python, sqlite3 authorizer]</div><div style='font-size: 80%; margin-top:10px'>The only code that writes<br />from the web app; an SQLite<br />authorizer refuses every<br />table that is not manual<br />data.</div>"]
         style 20 fill:#85bbf0,stroke:#5d82a8,color:#000000
-        21["<div style='font-weight: bold'>Data access and day model</div><div style='font-size: 70%; margin-top: 0px'>[Component: Python, sqlite3]</div><div style='font-size: 80%; margin-top:10px'>Read-only queries; builds the<br />per-day model every KPI is<br />computed from.</div>"]
+        21["<div style='font-weight: bold'>Data access and day model</div><div style='font-size: 70%; margin-top: 0px'>[Component: Python, sqlite3]</div><div style='font-size: 80%; margin-top:10px'>Read-only queries; builds the<br />per-day model every KPI is<br />computed from, with the MPPT<br />inputs in use (1-4), the grid<br />phases and the rated power<br />taken from what the inverter<br />reports.</div>"]
         style 21 fill:#85bbf0,stroke:#5d82a8,color:#000000
         22["<div style='font-weight: bold'>KPI registry</div><div style='font-size: 70%; margin-top: 0px'>[Component: Python]</div><div style='font-size: 80%; margin-top:10px'>KPI codes, period<br />aggregation.</div>"]
         style 22 fill:#85bbf0,stroke:#5d82a8,color:#000000
@@ -100,7 +100,7 @@ graph LR
     19-. "<div>Parses invoice PDFs (shared<br />code)</div><div style='font-size: 70%'>[Python import]</div>" .->43
     18-. "<div>Saves settings</div><div style='font-size: 70%'></div>" .->20
     18-. "<div>Saves access (shared code)</div><div style='font-size: 70%'>[Python import]</div>" .->41
-    18-. "<div>Tests access (shared code)</div><div style='font-size: 70%'>[Python import]</div>" .->35
+    18-. "<div>Tests access, lists stations<br />and inverters (shared code)</div><div style='font-size: 70%'>[Python import]</div>" .->35
     18-. "<div>Tests the model</div><div style='font-size: 70%'></div>" .->29
     22-. "<div>Day model</div><div style='font-size: 70%'></div>" .->21
     24-. "<div>Day model</div><div style='font-size: 70%'></div>" .->21

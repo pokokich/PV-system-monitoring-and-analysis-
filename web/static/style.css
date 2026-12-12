@@ -26,6 +26,8 @@
   --c-export: #eb6834;    /* export (orange) */
   --c-roof: #eda100;      /* roof string, PV1 */
   --c-carport: #6250d6;   /* carport string, PV2 */
+  --c-mppt3: #0d8f7f;     /* PV3 */
+  --c-mppt4: #c2366e;     /* PV4 */
   --c-day: #eb6834;       /* day tariff */
   --c-night: #6250d6;     /* night tariff */
   --c-money: #008300;     /* net benefit */
@@ -46,7 +48,7 @@
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
     --good-text: #0ca30c; --bad-text: #e66767;
     --c-pv: #c98500; --c-load: #3987e5; --c-grid: #e66767; --c-battery: #199e70; --c-export: #d95926;
-    --c-roof: #c98500; --c-carport: #9085e9; --c-day: #d95926; --c-night: #9085e9; --c-money: #008300;
+    --c-roof: #c98500; --c-carport: #9085e9; --c-mppt3: #2bbfa9; --c-mppt4: #e8719c; --c-day: #d95926; --c-night: #9085e9; --c-money: #008300;
     --c-temp: #d55181;
     --seq-0: #184f95; --seq-1: #256abf; --seq-2: #3987e5; --seq-3: #86b6ef; --seq-4: #cde2fb;
     --heat-0: #922727; --heat-1: #b13232; --heat-2: #cf4545; --heat-3: #e26c6b; --heat-4: #ee9897; --heat-5: #f7c6c5;
@@ -61,7 +63,7 @@
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
   --good-text: #0ca30c; --bad-text: #e66767;
   --c-pv: #c98500; --c-load: #3987e5; --c-grid: #e66767; --c-battery: #199e70; --c-export: #d95926;
-  --c-roof: #c98500; --c-carport: #9085e9; --c-day: #d95926; --c-night: #9085e9; --c-money: #008300;
+  --c-roof: #c98500; --c-carport: #9085e9; --c-mppt3: #2bbfa9; --c-mppt4: #e8719c; --c-day: #d95926; --c-night: #9085e9; --c-money: #008300;
   --c-temp: #d55181;
   --seq-0: #184f95; --seq-1: #256abf; --seq-2: #3987e5; --seq-3: #86b6ef; --seq-4: #cde2fb;
   --heat-0: #922727; --heat-1: #b13232; --heat-2: #cf4545; --heat-3: #e26c6b; --heat-4: #ee9897; --heat-5: #f7c6c5;
@@ -558,3 +560,7 @@ table.goals-list td:nth-child(2), table.goals-list th:nth-child(2), table.goals-
 .race .fill { height: 100%; width: 0; border-radius: 999px; transition: width 1.8s cubic-bezier(.2, .7, .2, 1); }
 .day-tiles .tile .code { display: none; }
 .i18n-pending body { visibility: hidden; }
+/* two-column read-only facts (Settings, Quality: what the inverter reports) */
+.ro-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 4px 24px; font-size: 13px; margin-bottom: 10px; }
+.ro-list div { display: flex; justify-content: space-between; gap: 8px; border-bottom: 1px solid var(--grid); padding: 3px 0; }
+.ro-list span:first-child { color: var(--text-secondary); }

@@ -8,7 +8,7 @@ const PV = (() => {
     surface: css("--surface"), text1: css("--text-primary"), text2: css("--text-secondary"),
     muted: css("--text-muted"), grid: css("--grid"), axis: css("--axis"), border: css("--border"),
     pv: css("--c-pv"), load: css("--c-load"), gridImp: css("--c-grid"), battery: css("--c-battery"),
-    export: css("--c-export"), roof: css("--c-roof"), carport: css("--c-carport"), day: css("--c-day"),
+    export: css("--c-export"), roof: css("--c-roof"), carport: css("--c-carport"), mppt3: css("--c-mppt3"), mppt4: css("--c-mppt4"), day: css("--c-day"),
     night: css("--c-night"), money: css("--c-money"), temp: css("--c-temp"),
     seq: [0, 1, 2, 3, 4].map((i) => css(`--seq-${i}`)),
     heat: [0, 1, 2, 3, 4, 5].map((i) => css(`--heat-${i}`)), socRamp: [0, 1, 2, 3].map((i) => css(`--soc-${i}`)),
@@ -191,7 +191,7 @@ const PV = (() => {
   function infoFor(label) {
     const I = window.KPI_INFO || {};
     const k = String(label || "");
-    const e = I[k] || I[k.replace(/,\s*\d{4}$/, "")];
+    const e = I[k] || I[k.replace(/,\s*\d{4}$/, "")] || I[k.replace(/^PV\d+, /, "PV{n}, ")];
     const ccy = document.documentElement.dataset.ccy || "€";   // the texts are written with "€"
     const L = typeof I18N !== "undefined" ? I18N.lang : "bg";
     return e ? (L === "de" ? e.de || e.en : L === "en" ? e.en : e.bg).map((s) => s.split("€").join(ccy)) : null;

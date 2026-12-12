@@ -57,6 +57,9 @@ def assess(conn: sqlite3.Connection, now: float | None = None, db_path: str | No
     stale_s = env_num("STALE_MINUTES", 45) * 60
     out = []
 
+    need = conn.execute("SELECT value FROM collector_state WHERE key = 'need_choice'").fetchone()
+    if need and need[0] and json.loads(need[0]) == list(appconf.deye_choice(conn)):
+        out.append({"code": "need_choice", "level": "warn", "text": "Акаунтът в Deye има няколко станции или инвертора: избери кой да се следи в първоначалната настройка (/setup)"})
     last = conn.execute("SELECT max(ts) FROM station_frame").fetchone()[0]
     if last is None and not secrets.deye_ready():
         out.append({"code": "no_access", "level": "warn", "text": "Още няма достъп до Deye: довърши първоначалната настройка (/setup)"})

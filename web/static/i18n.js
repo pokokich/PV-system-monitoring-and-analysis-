@@ -33,6 +33,7 @@ const I18N = (() => {
   const CCY_RE = CCY === "€" ? null : new RegExp(`(^|[^\\p{L}])${CCY.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}])`, "gu");
   const CYR = /[Ѐ-ӿ]/;
   const NUM = /\d+(?:[.,  ]\d+)*/g;
+  const QN = /„([^“]*)“|\d+(?:[.,  ]\d+)*/g;   // a quoted name or a number
   const SEP = /( · |; | – | — |: |\. )/;
 
   // Numbers the server wrote Bulgarian-style ("1 234,5", "0,092") in English style ("1,234.5", "0.092").
@@ -57,6 +58,19 @@ const I18N = (() => {
     const key = s.replace(NUM, (m) => { nums.push(m); return `{${nums.length - 1}}`; });
     if (nums.length && Object.prototype.hasOwnProperty.call(dict, key)) {
       return dict[key].replace(/\{(\d+)\}/g, (m, i) => (i in nums ? num(nums[+i]) : m));
+    }
+    // a quoted name inside a message („Дневна енергия“ трябва да е число): the key has „{0}“ for it,
+    // and the name is translated on its own
+    if (s.includes("„")) {
+      const parts = [];
+      const k2 = s.replace(QN, (m, q) => { parts.push(q === undefined ? num(m) : `\u0000${q}`); return q === undefined ? `{${parts.length - 1}}` : `„{${parts.length - 1}}“`; });
+      if (Object.prototype.hasOwnProperty.call(dict, k2)) {
+        return dict[k2].replace(/\{(\d+)\}/g, (m, i) => {
+          if (!(i in parts)) return m;
+          const v = parts[+i];
+          return v.startsWith("\u0000") ? (lookup1(v.slice(1)) ?? v.slice(1)) : v;
+        });
+      }
     }
     return null;
   }

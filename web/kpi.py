@@ -9,7 +9,7 @@ import calendar
 from datetime import date, datetime, timedelta
 from statistics import median
 
-from .data import TZ, Model, capex_at
+from .data import CHANNELS, TZ, Model, capex_at
 
 # id: (group, name, unit, description)
 CATALOG: dict[str, tuple[str, str, str, str]] = {
@@ -110,12 +110,12 @@ def aggregate(rows: list[dict]) -> dict:
     s["t_full"] = pick("t_full", median)
     s["full_days"] = sum(1 for r in rows if r["t_full"] is not None)
     s["specific"] = sum(r["pv"] / r["kwp"] for r in rows if r["kwp"])
-    s["pv1"] = pick("pv1", sum)
-    s["pv2"] = pick("pv2", sum)
-    s["specific1"] = sum(r["pv1"] / r["kwp1"] for r in rows if r["pv1"] is not None and r["kwp1"]) or None
-    s["specific2"] = sum(r["pv2"] / r["kwp2"] for r in rows if r["pv2"] is not None and r["kwp2"]) or None
-    s["string_days"] = sum(1 for r in rows if r["pv1"] is not None)
-    for ch in (1, 2):
+    for ch in CHANNELS:
+        s[f"pv{ch}"] = pick(f"pv{ch}", sum)
+        s[f"specific{ch}"] = sum(r[f"pv{ch}"] / r[f"kwp{ch}"] for r in rows
+                                 if r[f"pv{ch}"] is not None and r[f"kwp{ch}"]) or None
+    s["string_days"] = sum(1 for r in rows if any(r[f"pv{ch}"] is not None for ch in CHANNELS))
+    for ch in CHANNELS:
         rr = [r for r in rows if r[f"pv{ch}"] is not None and r.get(f"exp_pvgis{ch}")]
         s[f"p04_{ch}"] = ratio(sum(r[f"pv{ch}"] for r in rr), sum(r[f"exp_pvgis{ch}"] for r in rr)) if rr else None
     wx = [r for r in rows if r.get("wx_ok")]
