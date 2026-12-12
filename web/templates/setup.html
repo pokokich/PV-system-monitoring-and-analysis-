@@ -527,6 +527,7 @@ async function fillInverters() {
   try { inv = (await PV.api(`setup/deye/inverters?station_id=${encodeURIComponent($("choice-station").value)}`)).inverters; }
   catch (err) { $("choice-error").textContent = err.message; }
   CH.several = CH.stations.length > 1 || inv.length > 1;
+  CH.needSn = inv.length > 1;
   $("choice-box").hidden = !CH.several && !CH.chosen.station_id;
   // one inverter: "the first" is it; several: the owner has to pick one (the collector waits until then)
   $("choice-inverter").innerHTML = (inv.length > 1 ? "" : `<option value="">${e(PV.t("първият"))}</option>`) + inv.map((i) =>
@@ -538,6 +539,7 @@ async function saveChoice() {
   try {
     await send("PUT", "setup/deye/choice", { station_id: +$("choice-station").value, device_sn: $("choice-inverter").value || null });
     CH.chosen.station_id = $("choice-station").value;
+    CH.chosen.device_sn = $("choice-inverter").value || null;
     $("choice-state").textContent = PV.t("Запазено. Събирането продължава с избраната станция до няколко минути.");
     return true;
   } catch (err) { $("choice-error").textContent = err.message; return false; }
@@ -545,7 +547,8 @@ async function saveChoice() {
 $("choice-save").onclick = saveChoice;
 // "Next" from step 2 keeps what the selects show: with several stations or inverters nothing is collected without it
 async function choiceReady() {
-  if (!CH || CH.pinned || !CH.several || CH.chosen.station_id || $("choice-box").hidden) return true;
+  if (!CH || CH.pinned || !CH.several || $("choice-box").hidden) return true;
+  if (CH.chosen.station_id && (!CH.needSn || CH.chosen.device_sn)) return true;
   return saveChoice();
 }
 $("demo-start").onclick = async () => {

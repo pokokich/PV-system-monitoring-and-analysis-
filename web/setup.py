@@ -295,7 +295,7 @@ def deye_choice(x: ChoiceIn):
     conn = data.connect()
     try:
         other = conn.execute("SELECT 1 FROM station_frame WHERE station_id != ? LIMIT 1", (x.station_id,)).fetchone()
-        row = conn.execute("SELECT device_sn FROM device_frame LIMIT 1").fetchone()
+        row = conn.execute("SELECT device_sn FROM device_frame ORDER BY ts DESC LIMIT 1").fetchone()
     finally:
         conn.close()
     if other:

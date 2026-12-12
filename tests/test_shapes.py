@@ -363,7 +363,7 @@ class StationChoiceAndCsv(unittest.TestCase):
             lambda ids: self.FakeDeye.station_devices(c.client, ids, 1, 50))
         with mock.patch.dict(os.environ, {"DEYE_DEVICE_SN": "C"}):
             os.environ.pop("DEYE_STATION_ID", None)
-            with self.assertRaisesRegex(RuntimeError, "not in station 7"):
+            with self.assertRaisesRegex(main.NeedChoice, "not in station 7"):
                 c.discover()
         c.db.close()
 

@@ -148,10 +148,11 @@ class Collector:
         inverters = [d["deviceSn"] for d in devices.get("deviceListItems", []) if d.get("deviceType") == "INVERTER"]
         wanted_sn = self.chosen()[1]
         if wanted_sn and inverters and wanted_sn not in inverters:
-            raise RuntimeError(f"inverter {wanted_sn} is not in station {st['id']} (it has {', '.join(inverters)}); "
-                               "pick another one in the setup")
+            # replaced or mistyped: shown on the dashboard, waits for a new pick in the setup
+            self._need_choice()
+            raise NeedChoice(f"inverter {wanted_sn} is not in station {st['id']} (it has {', '.join(inverters)})")
         if not wanted_sn:
-            row = self.db.execute("SELECT device_sn FROM device_frame LIMIT 1").fetchone()
+            row = self.db.execute("SELECT device_sn FROM device_frame ORDER BY ts DESC LIMIT 1").fetchone()
             if row and (row[0] in inverters or not inverters):
                 wanted_sn = row[0]
             elif len(inverters) > 1:

@@ -550,7 +550,7 @@ def api_compat():
     m = data.model()
     conn = data.connect()
     try:
-        dev = conn.execute("SELECT sn, product_id FROM device WHERE sn = (SELECT device_sn FROM device_frame LIMIT 1)").fetchone() \
+        dev = conn.execute("SELECT sn, product_id FROM device WHERE sn = (SELECT device_sn FROM device_frame ORDER BY ts DESC LIMIT 1)").fetchone() \
             or conn.execute("SELECT sn, product_id FROM device WHERE type = 'INVERTER' ORDER BY first_seen DESC LIMIT 1").fetchone()
         live = {r[0] for r in conn.execute(
             "SELECT key FROM metric WHERE EXISTS (SELECT 1 FROM measurement x WHERE x.metric_id = metric.id AND x.value != 0)")}
