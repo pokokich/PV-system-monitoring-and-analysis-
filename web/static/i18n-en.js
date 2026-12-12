@@ -2006,7 +2006,8 @@ window.I18N_EN = {
 "Първо свържи Deye": "Connect Deye first",
 "Deye не отговори": "Deye did not answer",
 "Станцията е зададена в .env (DEYE_STATION_ID) и се сменя там": "The station is set in .env (DEYE_STATION_ID) and is changed there",
-"Тази инсталация вече пази данни от друга станция. За втора система ползвай отделна инсталация (отделна папка с данни или отделен Docker).": "This installation already keeps data of another station. For a second system use a separate installation (its own data folder or its own Docker).",
+"Тази инсталация вече пази данни от друга станция. За втора система ползвай отделна инсталация (отделна папка с данни или отделен Docker). За да започнеш отначало с друга станция, спри приложението и изтрий папката с данни (или ползвай нова).": "This installation already keeps data of another station. For a second system use a separate installation (its own data folder or its own Docker). To start over with another station, stop the app and delete the data folder (or use a new one).",
+"В тази станция има няколко инвертора: избери един": "This station has several inverters: pick one",
 "Без нея няма границата на инвертора": "Without it there is no inverter limit",
 "въведи я ръчно в Настройки → Модели и параметри.": "enter it in Settings → Models and parameters.",
 };

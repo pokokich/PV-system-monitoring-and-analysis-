@@ -540,7 +540,7 @@ class DashboardTests(unittest.TestCase):
             if py.name == "setup.py":   # sign-in and the station list, through the read-only client
                 calls = {c for c in ("station_list", "station_latest", "device_latest", "device_history", "device_config")
                          if f".{c}(" in text}
-                self.assertEqual(calls, {"station_list"})
+                self.assertEqual(calls, {"station_list"})   # paged helpers: all_stations, all_station_devices
                 continue
             self.assertNotIn("deye_client", text, py)
             self.assertNotIn("deyecloud", text, py)

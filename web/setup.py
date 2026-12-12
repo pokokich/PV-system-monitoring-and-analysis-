@@ -234,9 +234,9 @@ def deye_stations():
     """The stations of the account with their inverters (read-only), and which one this installation uses."""
     try:
         client = DeyeClient(DeyeConfig.from_env(), timeout=20, min_interval=1.0)
-        stations = client.station_list().get("stationList") or []
+        stations = client.all_stations().get("stationList") or []
         ids = [s["id"] for s in stations if s.get("id")]
-        devices = client.station_devices(ids).get("deviceListItems") or [] if ids else []
+        devices = client.all_station_devices(ids).get("deviceListItems") or [] if ids else []
     except KeyError:
         raise HTTPException(409, "Първо свържи Deye") from None
     except (DeyeApiError, OSError, ValueError) as exc:
@@ -265,6 +265,16 @@ class ChoiceIn(BaseModel):
     device_sn: str | None = Field(None, max_length=40, pattern=r"^[A-Za-z0-9_-]*$")
 
 
+def _inverters_of(station_id: int) -> list[str] | None:
+    """The inverters Deye lists for the station (read-only); None when Deye cannot be asked now."""
+    try:
+        client = DeyeClient(DeyeConfig.from_env(), timeout=20, min_interval=1.0)
+        items = client.all_station_devices([station_id]).get("deviceListItems") or []
+    except (KeyError, DeyeApiError, OSError, ValueError):
+        return None
+    return [d.get("deviceSn") for d in items if d.get("deviceType") == "INVERTER"]
+
+
 @router.put("/api/setup/deye/choice")
 def deye_choice(x: ChoiceIn):
     """One station per installation: the choice can change only before data from another station exists."""
@@ -280,13 +290,20 @@ def deye_choice(x: ChoiceIn):
         conn.close()
     if other:
         raise HTTPException(409, "Тази инсталация вече пази данни от друга станция. За втора система ползвай отделна "
-                                 "инсталация (отделна папка с данни или отделен Docker).")
+                                 "инсталация (отделна папка с данни или отделен Docker). За да започнеш отначало с "
+                                 "друга станция, спри приложението и изтрий папката с данни (или ползвай нова).")
     if sn_now and x.device_sn and x.device_sn != sn_now[0]:
         raise HTTPException(409, "Тази инсталация вече пази данни от друг инвертор. За втори инвертор ползвай отделна "
                                  "инсталация (отделна папка с данни или отделен Docker).")
     if sn_station and sn_station[0] is not None and int(sn_station[0]) != x.station_id:
         raise HTTPException(400, "Този инвертор е в друга станция")
     sn = x.device_sn or (sn_now[0] if sn_now else None)      # keep the inverter whose data is already here
+    listed = _inverters_of(x.station_id)
+    if listed is not None:
+        if sn and sn not in listed and not sn_now:
+            raise HTTPException(400, "Този инвертор е в друга станция")
+        if not sn and len(listed) > 1:
+            raise HTTPException(400, "В тази станция има няколко инвертора: избери един")
 
     def fn(c):
         for k, v in (("deye_station_id", str(x.station_id)), ("deye_device_sn", sn)):

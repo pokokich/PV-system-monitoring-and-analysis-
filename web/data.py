@@ -105,8 +105,9 @@ class Model:
         DCPowerPV1..4 even on a two-input inverter (the unused ones stay at 0), so presence alone says nothing."""
         names: dict[int, str] = {}
         for a in sorted(self.arrays, key=lambda a: a["valid_from"]):
-            if a["mppt_channel"] in CHANNELS:
-                names[a["mppt_channel"]] = a["name"]
+            ch = a["mppt_channel"]
+            if ch in CHANNELS and a["name"] and a["name"] not in (names.get(ch) or "").split(" + "):
+                names[ch] = f"{names[ch]} + {a['name']}" if names.get(ch) else a["name"]   # two arrays on one input
         used = set(names) | {ch for ch, w in self.channel_peak.items() if (w or 0) > 50}
         return [{"ch": ch, "name": names.get(ch) or f"PV{ch}"} for ch in sorted(used)]
 

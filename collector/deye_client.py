@@ -161,6 +161,29 @@ class DeyeClient:
     def station_devices(self, station_ids: list[int], page: int = 1, size: int = 20) -> dict:
         return self._post("/station/device", {"page": page, "size": size, "stationIds": station_ids})
 
+    def all_stations(self, size: int = 50, max_pages: int = 40) -> dict:
+        """Every station of the account (an installer's account can hold more than one page)."""
+        out: list[dict] = []
+        for page in range(1, max_pages + 1):
+            got = self.station_list(page, size).get("stationList") or []
+            out += got
+            if len(got) < size:
+                break
+        return {"stationList": out}
+
+    def all_station_devices(self, station_ids: list[int], size: int = 50, chunk: int = 10,
+                            max_pages: int = 40) -> dict:
+        """Every device of these stations: the ids a few at a time, every page."""
+        out: list[dict] = []
+        for i in range(0, len(station_ids), chunk):
+            ids = station_ids[i:i + chunk]
+            for page in range(1, max_pages + 1):
+                got = self.station_devices(ids, page, size).get("deviceListItems") or []
+                out += got
+                if len(got) < size:
+                    break
+        return {"deviceListItems": out}
+
     def station_latest(self, station_id: int) -> dict:
         return self._post("/station/latest", {"stationId": station_id})
 

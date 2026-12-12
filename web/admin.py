@@ -646,6 +646,8 @@ def pdf_support():
 async def upload_invoice_csv(request: Request, save: bool = False):
     """Body: {"csv": text}. save=false shows what was read; save=true stores every valid row that does not
     overlap an invoice already entered (or another row of the file) and reports the rest."""
+    if int(request.headers.get("content-length") or 0) > 4 * MAX_CSV_BYTES:     # JSON escapes can grow the text
+        raise HTTPException(413, "Файлът е над 1 MB")
     body = await request.json()
     text = body.get("csv") if isinstance(body, dict) else None
     if not isinstance(text, str):
@@ -675,11 +677,22 @@ async def upload_invoice_csv(request: Request, save: bool = False):
     out = {"rows": rows, "valid": sum(1 for r_ in rows if r_["invoice"]), "saved": 0}
     if save and out["valid"]:
         def fn(c):
+            n = 0
             for r_ in rows:
-                if r_["invoice"]:
-                    store_manual(c, r_["invoice"], None)
-        settings.write(fn)
-        out["saved"] = out["valid"]
+                x = r_["invoice"]
+                if not x:
+                    continue
+                # checked again in the write: another tab or the PDF import may have saved meanwhile
+                if c.execute("SELECT 1 FROM grid_invoice WHERE invoice_no = ?", (x["invoice_no"],)).fetchone():
+                    r_["error"], r_["invoice"] = f"Фактура „{x['invoice_no']}“ вече е въведена", None
+                elif o := overlap(c, x["period_from"], x["period_to"], None):
+                    r_["error"], r_["invoice"] = overlap_error(o).detail, None
+                else:
+                    store_manual(c, x, None)
+                    n += 1
+            return n
+        out["saved"] = settings.write(fn)
+        out["valid"] = out["saved"]
     return out
 
 

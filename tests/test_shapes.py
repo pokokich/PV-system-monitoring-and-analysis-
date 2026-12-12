@@ -162,6 +162,9 @@ class StationChoiceAndCsv(unittest.TestCase):
                 return {"deviceListItems": [{"deviceSn": sn, "deviceType": "INVERTER", "stationId": ids[0]}
                                             for sn in self.inverters]}
 
+            all_stations = station_list
+            all_station_devices = station_devices
+
         empty = Path(self.tmp.name) / "empty.sqlite"
         c = main.Collector.__new__(main.Collector)
         c.db = connect(empty)
@@ -197,6 +200,121 @@ class StationChoiceAndCsv(unittest.TestCase):
             c.client = Fake([5, 1], [sn, "Z"])
             c.discover()
             self.assertEqual((c.station_id, c.inverter_sn), (1, sn))
+        c.db.close()
+
+    class FakeDeye:
+        """The read-only client: two stations, station 7 with two inverters, pages of two."""
+        def __init__(self, *_a, **_k):
+            pass
+
+        def station_list(self, page=1, size=20):
+            rows = [{"id": i, "name": f"S{i}", "installedCapacity": 5} for i in (7, 8, 9)]
+            return {"stationList": rows[(page - 1) * size: page * size]}
+
+        def station_devices(self, ids, page=1, size=20):
+            rows = [{"deviceSn": sn, "deviceType": "INVERTER", "stationId": st}
+                    for st, sn in ((7, "A"), (7, "B"), (8, "C"))] + [{"deviceSn": "L", "deviceType": "COLLECTOR", "stationId": 7}]
+            rows = [r for r in rows if r["stationId"] in ids]
+            return {"deviceListItems": rows[(page - 1) * size: page * size]}
+
+        def all_stations(self):
+            from collector.deye_client import DeyeClient
+            return DeyeClient.all_stations(self, size=2)
+
+        def all_station_devices(self, ids):
+            from collector.deye_client import DeyeClient
+            return DeyeClient.all_station_devices(self, ids, size=2, chunk=1)
+
+    def _fake_deye(self):
+        return mock.patch.multiple("web.setup", DeyeClient=self.FakeDeye,
+                                   DeyeConfig=mock.Mock(from_env=mock.Mock(return_value=None)))
+
+    def test_station_list_and_inverter_choice_with_deye(self):
+        with self._fake_deye():
+            r = self.client.get("/api/setup/deye/stations").json()
+            self.assertEqual([s["id"] for s in r["stations"]], [7, 8, 9])            # all pages
+            self.assertEqual([i["sn"] for i in r["stations"][0]["inverters"]], ["A", "B"])
+            self.assertEqual(r["collecting_station"], 1)
+        # an empty installation: several inverters need a pick, an inverter must be in the station
+        conn = sqlite3.connect(self.db)
+        for t in ("station_frame", "device_frame"):
+            conn.execute(f"DELETE FROM {t}")
+        conn.commit()
+        conn.close()
+        with self._fake_deye():
+            self.assertEqual(self.client.put("/api/setup/deye/choice", json={"station_id": 7}).status_code, 400)
+            self.assertEqual(self.client.put("/api/setup/deye/choice", json={"station_id": 7, "device_sn": "C"}).status_code, 400)
+            self.assertEqual(self.client.put("/api/setup/deye/choice", json={"station_id": 7, "device_sn": "B"}).status_code, 200)
+            self.assertEqual(self.client.put("/api/setup/deye/choice", json={"station_id": 8}).status_code, 200)
+
+    def _collector(self, path):
+        from collector import main, portability
+        from collector.db import connect
+        c = main.Collector.__new__(main.Collector)
+        c.db = connect(path)
+        c.call = lambda job, ep, req, fn: fn()
+        c.gen = portability.generation(c.db)
+        c.tz = __import__("zoneinfo").ZoneInfo("Europe/Sofia")
+        c.station_id, c.inverter_sn = 1, c.db.execute("SELECT device_sn FROM device_frame LIMIT 1").fetchone()
+        c.inverter_sn = c.inverter_sn[0] if c.inverter_sn else "X"
+        return c
+
+    def test_history_batches_and_night_setup(self):
+        from collector import main
+        from collector.db import connect, get_state, set_state
+        shutil.copy(self.db, Path(self.tmp.name) / "b.sqlite")
+        c = self._collector(Path(self.tmp.name) / "b.sqlite")
+        for n in (3, 4):        # inputs 3/4 listed at 0 V (a one-input inverter)
+            c.db.execute("INSERT OR IGNORE INTO metric (key) VALUES (?)", (f"DCVoltagePV{n}",))
+            c.db.execute("INSERT OR IGNORE INTO metric (key) VALUES (?)", (f"DCPowerPV{n}",))
+        flat = [k for b in c.history_batches() for k in b]
+        self.assertNotIn("DCPowerPV3", flat)                          # no voltage seen: not in use
+        flat = [k for b in c.history_batches(every_input=True) for k in b]
+        self.assertIn("DCPowerPV3", flat)
+        c.db.close()
+        # set up at night with the logger offline: no frame, so the inverter history waits for the first one
+        empty = Path(self.tmp.name) / "night.sqlite"
+        c = self._collector(empty)
+        asked = []
+        c.fetch_device_history_day = lambda day, job, between=None, every_input=False: asked.append(every_input) or 0
+        c.poll_latest = lambda: None
+        c.backfill_device = main.Collector.backfill_device.__get__(c)
+        c.start_date = lambda: TODAY.replace(month=11)
+        set_state(c.db, "backfill_done", "1")
+        set_state(c.db, "backfill_device_pending", "1")
+        c.today = lambda: TODAY
+        c.fetch_station_frames = c.alerts_job = c.daily_job = c.external_job = lambda *a, **k: 0
+        c.poll()
+        self.assertEqual(asked, [])                                  # still no frame: nothing asked blind
+        c.db.execute("INSERT INTO metric (key) VALUES ('DCPowerPV1')")
+        c.poll()
+        self.assertEqual(len(asked), 30)
+        self.assertTrue(all(asked))                                  # every input, once
+        self.assertFalse(get_state(c.db, "backfill_device_pending"))
+        # another inverter picked during the backfill: start again
+        set_state(c.db, "backfill_device_days", "[]")
+        c.db.execute("INSERT INTO app_setting (key, value) VALUES ('deye_device_sn', 'OTHER')")
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("DEYE_DEVICE_SN", None)
+            os.environ.pop("DEYE_STATION_ID", None)
+            with self.assertRaises(main.ChoiceChanged):
+                c.backfill_device(TODAY)
+        c.db.close()
+
+    def test_wrong_inverter_is_an_error(self):
+        from collector import main
+        from collector.db import connect
+        c = main.Collector.__new__(main.Collector)
+        c.db = connect(Path(self.tmp.name) / "w.sqlite")
+        c.call = lambda job, ep, req, fn: fn()
+        c.client = self.FakeDeye()
+        c.client.all_stations, c.client.all_station_devices = (
+            lambda: {"stationList": [{"id": 7, "startOperatingTime": 1}]},
+            lambda ids: self.FakeDeye.station_devices(c.client, ids, 1, 50))
+        with mock.patch.dict(os.environ, {"DEYE_DEVICE_SN": "C"}):
+            os.environ.pop("DEYE_STATION_ID", None)
+            with self.assertRaisesRegex(RuntimeError, "not in station 7"):
+                c.discover()
         c.db.close()
 
     def test_csv_numbers(self):
