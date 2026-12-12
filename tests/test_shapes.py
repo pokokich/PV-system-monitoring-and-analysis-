@@ -209,7 +209,8 @@ class StationChoiceAndCsv(unittest.TestCase):
 
         def station_list(self, page=1, size=20):
             rows = [{"id": i, "name": f"S{i}", "installedCapacity": 5} for i in (7, 8, 9)]
-            return {"stationList": rows[(page - 1) * size: page * size]}
+            size = min(size, 2)                 # Deye may cap the page below the size asked for
+            return {"stationList": rows[(page - 1) * size: page * size], "total": len(rows)}
 
         def station_devices(self, ids, page=1, size=20):
             rows = [{"deviceSn": sn, "deviceType": "INVERTER", "stationId": st}
@@ -219,7 +220,7 @@ class StationChoiceAndCsv(unittest.TestCase):
 
         def all_stations(self):
             from collector.deye_client import DeyeClient
-            return DeyeClient.all_stations(self, size=2)
+            return DeyeClient.all_stations(self)
 
         def all_station_devices(self, ids):
             from collector.deye_client import DeyeClient
@@ -232,9 +233,10 @@ class StationChoiceAndCsv(unittest.TestCase):
     def test_station_list_and_inverter_choice_with_deye(self):
         with self._fake_deye():
             r = self.client.get("/api/setup/deye/stations").json()
-            self.assertEqual([s["id"] for s in r["stations"]], [7, 8, 9])            # all pages
-            self.assertEqual([i["sn"] for i in r["stations"][0]["inverters"]], ["A", "B"])
+            self.assertEqual([s["id"] for s in r["stations"]], [7, 8, 9])            # all pages, even capped ones
             self.assertEqual(r["collecting_station"], 1)
+            r = self.client.get("/api/setup/deye/inverters?station_id=7").json()
+            self.assertEqual([i["sn"] for i in r["inverters"]], ["A", "B"])        # the logger is left out
         # an empty installation: several inverters need a pick, an inverter must be in the station
         conn = sqlite3.connect(self.db)
         for t in ("station_frame", "device_frame"):
@@ -246,6 +248,54 @@ class StationChoiceAndCsv(unittest.TestCase):
             self.assertEqual(self.client.put("/api/setup/deye/choice", json={"station_id": 7, "device_sn": "C"}).status_code, 400)
             self.assertEqual(self.client.put("/api/setup/deye/choice", json={"station_id": 7, "device_sn": "B"}).status_code, 200)
             self.assertEqual(self.client.put("/api/setup/deye/choice", json={"station_id": 8}).status_code, 200)
+        conn = sqlite3.connect(self.db)
+        self.assertIsNone(conn.execute("SELECT value FROM app_setting WHERE key = 'deye_device_sn'").fetchone()[0])
+        # a replaced inverter: the old one is no longer listed, so another may be picked
+        conn.close()
+        with self._fake_deye(), mock.patch("web.setup._inverters_of", return_value=["NEW"]):
+            self.assertEqual(self.client.put("/api/setup/deye/choice", json={"station_id": 8, "device_sn": "NEW"}).status_code, 200)
+
+    def test_need_choice_is_shown_and_waits_without_deye(self):
+        from collector import main
+        from collector.db import connect, set_state
+        c = main.Collector.__new__(main.Collector)
+        c.db = connect(self.db)
+        set_state(c.db, "need_choice", '[null, null]')
+        c.db.commit()
+        codes = [p["code"] for p in self.client.get("/api/status").json()["problems"]]
+        self.assertIn("need_choice", codes)
+        stop = mock.Mock()
+        stop.wait = mock.Mock(side_effect=[False, False, True])
+        with mock.patch.object(main.secrets, "deye_ready", return_value=True):
+            main.wait_for_choice(c, stop)                  # no choice: waits on the database only
+        self.assertEqual(stop.wait.call_count, 3)
+        stop.wait = mock.Mock(return_value=False)
+        with mock.patch.object(main.secrets, "deye_ready", return_value=True):
+            c.db.execute("INSERT INTO app_setting (key, value) VALUES ('deye_station_id', '1')")
+            c.db.commit()
+            before = c.chosen()
+            with mock.patch.object(c, "chosen", side_effect=[(None, None), (None, None), before]):
+                main.wait_for_choice(c, stop)              # returns as soon as a choice is saved
+        self.assertEqual(stop.wait.call_count, 1)
+        c.db.close()
+
+    def test_run_loop_restarts_on_a_new_choice(self):
+        from collector import main, portability
+        from collector.db import connect, set_state
+        c = main.Collector.__new__(main.Collector)
+        c.db = connect(self.db)
+        c.gen = portability.generation(c.db)
+        c.station_id, c.inverter_sn = 1, "X"
+        set_state(c.db, "backfill_done", "1")
+        c.db.execute("INSERT INTO app_setting (key, value) VALUES ('deye_station_id', '2')")
+        c.db.commit()
+        c.poll = mock.Mock()
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("DEYE_STATION_ID", None)
+            os.environ.pop("DEYE_DEVICE_SN", None)
+            c.run(mock.Mock(is_set=mock.Mock(return_value=False)))     # returns instead of polling
+        c.poll.assert_not_called()
+        c.db.close()
 
     def _collector(self, path):
         from collector import main, portability

@@ -229,35 +229,48 @@ def setup_deye(x: DeyeIn):
                                      for s in stations]}
 
 
-@router.get("/api/setup/deye/stations")
-def deye_stations():
-    """The stations of the account with their inverters (read-only), and which one this installation uses."""
+def _client() -> DeyeClient:
     try:
-        client = DeyeClient(DeyeConfig.from_env(), timeout=20, min_interval=1.0)
-        stations = client.all_stations().get("stationList") or []
-        ids = [s["id"] for s in stations if s.get("id")]
-        devices = client.all_station_devices(ids).get("deviceListItems") or [] if ids else []
+        cfg = DeyeConfig.from_env()
     except KeyError:
         raise HTTPException(409, "Първо свържи Deye") from None
+    return DeyeClient(cfg, timeout=20, min_interval=1.0)
+
+
+@router.get("/api/setup/deye/stations")
+def deye_stations():
+    """The stations of the account (read-only) and which one this installation uses; the inverters of
+    one station come from /api/setup/deye/inverters (an installer's account can hold hundreds)."""
+    client = _client()
+    try:
+        stations = client.all_stations().get("stationList") or []
     except (DeyeApiError, OSError, ValueError) as exc:
         raise HTTPException(502, f"Deye не отговори: {exc}") from None
     conn = data.connect()
     try:
-        chosen = (os.environ.get("DEYE_STATION_ID") or appconf.get(conn, "deye_station_id"),
-                  os.environ.get("DEYE_DEVICE_SN") or appconf.get(conn, "deye_device_sn"))
+        chosen = appconf.deye_choice(conn)
         collecting = conn.execute("SELECT station_id FROM station_frame LIMIT 1").fetchone()
     finally:
         conn.close()
     return {
         "stations": [{"id": s["id"], "name": " ".join(str(s.get("name") or "").split()) or str(s["id"]),
-                      "kwp": s.get("installedCapacity"),
-                      "inverters": [{"sn": d.get("deviceSn"), "model": d.get("productId")} for d in devices
-                                    if d.get("stationId") == s["id"] and d.get("deviceType") == "INVERTER"]}
-                     for s in stations if s.get("id")],
+                      "kwp": s.get("installedCapacity")} for s in stations if s.get("id")],
         "chosen": {"station_id": chosen[0], "device_sn": chosen[1]},
         "collecting_station": collecting[0] if collecting else None,
         "pinned": bool(os.environ.get("DEYE_STATION_ID") or os.environ.get("DEYE_DEVICE_SN")),
     }
+
+
+@router.get("/api/setup/deye/inverters")
+def deye_inverters(station_id: int):
+    """The inverters Deye lists for one station (read-only)."""
+    client = _client()
+    try:
+        items = client.all_station_devices([station_id]).get("deviceListItems") or []
+    except (DeyeApiError, OSError, ValueError) as exc:
+        raise HTTPException(502, f"Deye не отговори: {exc}") from None
+    return {"inverters": [{"sn": d.get("deviceSn"), "model": d.get("productId")} for d in items
+                          if d.get("deviceType") == "INVERTER" and d.get("deviceSn")]}
 
 
 class ChoiceIn(BaseModel):
@@ -268,42 +281,44 @@ class ChoiceIn(BaseModel):
 def _inverters_of(station_id: int) -> list[str] | None:
     """The inverters Deye lists for the station (read-only); None when Deye cannot be asked now."""
     try:
-        client = DeyeClient(DeyeConfig.from_env(), timeout=20, min_interval=1.0)
-        items = client.all_station_devices([station_id]).get("deviceListItems") or []
-    except (KeyError, DeyeApiError, OSError, ValueError):
+        return [i["sn"] for i in deye_inverters(station_id)["inverters"]]
+    except HTTPException:
         return None
-    return [d.get("deviceSn") for d in items if d.get("deviceType") == "INVERTER"]
 
 
 @router.put("/api/setup/deye/choice")
 def deye_choice(x: ChoiceIn):
-    """One station per installation: the choice can change only before data from another station exists."""
+    """One station and inverter per installation: the choice can change only before data from another
+    station exists; the inverter can change once Deye no longer lists the old one (a replaced inverter)."""
     if os.environ.get("DEYE_STATION_ID") or os.environ.get("DEYE_DEVICE_SN"):
         raise HTTPException(409, "Станцията е зададена в .env (DEYE_STATION_ID) и се сменя там")
     conn = data.connect()
     try:
         other = conn.execute("SELECT 1 FROM station_frame WHERE station_id != ? LIMIT 1", (x.station_id,)).fetchone()
-        sn_now = conn.execute("SELECT device_sn FROM device_frame LIMIT 1").fetchone()
-        sn_station = conn.execute("SELECT station_id FROM device WHERE sn = ?", (x.device_sn,)).fetchone() \
-            if x.device_sn else None
+        row = conn.execute("SELECT device_sn FROM device_frame LIMIT 1").fetchone()
     finally:
         conn.close()
     if other:
         raise HTTPException(409, "Тази инсталация вече пази данни от друга станция. За втора система ползвай отделна "
                                  "инсталация (отделна папка с данни или отделен Docker). За да започнеш отначало с "
                                  "друга станция, спри приложението и изтрий папката с данни (или ползвай нова).")
-    if sn_now and x.device_sn and x.device_sn != sn_now[0]:
+    sn_now = row[0] if row else None
+    listed = _inverters_of(x.station_id)                 # None: Deye cannot be asked now
+    replaced = listed is not None and sn_now is not None and sn_now not in listed
+    if sn_now and x.device_sn and x.device_sn != sn_now and not replaced:
         raise HTTPException(409, "Тази инсталация вече пази данни от друг инвертор. За втори инвертор ползвай отделна "
                                  "инсталация (отделна папка с данни или отделен Docker).")
-    if sn_station and sn_station[0] is not None and int(sn_station[0]) != x.station_id:
-        raise HTTPException(400, "Този инвертор е в друга станция")
-    sn = x.device_sn or (sn_now[0] if sn_now else None)      # keep the inverter whose data is already here
-    listed = _inverters_of(x.station_id)
+    sn = x.device_sn or None
     if listed is not None:
-        if sn and sn not in listed and not sn_now:
+        if sn and sn not in listed:
             raise HTTPException(400, "Този инвертор е в друга станция")
         if not sn and len(listed) > 1:
-            raise HTTPException(400, "В тази станция има няколко инвертора: избери един")
+            if sn_now not in listed:
+                raise HTTPException(400, "В тази станция има няколко инвертора: избери един")
+            sn = sn_now                                  # keep the inverter whose data is already here
+        # one inverter: not pinned, so a replaced one is followed without a new choice
+    elif not sn:
+        sn = sn_now
 
     def fn(c):
         for k, v in (("deye_station_id", str(x.station_id)), ("deye_device_sn", sn)):

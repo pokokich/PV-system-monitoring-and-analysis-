@@ -63,7 +63,7 @@ STATION_WINDOW_DAYS = 30          # /station/history/power window per call durin
 LOGGER_STEP_S = 300
 ALERT_WINDOW_S = 30 * 86400 - 60  # /device/alertList allows at most 30 days per call
 ALERT_EVERY_S = 3600              # inverter alarms are read once an hour (~720 calls a month)
-CHOICE_WAIT_S = 60                # several stations/inverters and no choice yet: look again this often
+CHOICE_WAIT_S = 15                # several stations/inverters and no choice yet: look again this often
 MERGE_WINDOW_S = 90               # history point within this of a stored frame = same frame
 
 
@@ -138,6 +138,7 @@ class Collector:
             if row:
                 wanted = str(row[0])
             elif len(stations) > 1:
+                self._need_choice()
                 raise NeedChoice(f"{len(stations)} stations in this Deye account")
         st = next((s for s in stations if not wanted or str(s["id"]) == wanted), None)
         if st is None:
@@ -154,6 +155,7 @@ class Collector:
             if row and (row[0] in inverters or not inverters):
                 wanted_sn = row[0]
             elif len(inverters) > 1:
+                self._need_choice()
                 raise NeedChoice(f"{len(inverters)} inverters in station {st['id']}")
             elif row:
                 log.warning("inverter %s is no longer in the station; collecting %s now", row[0], inverters[0])
@@ -166,6 +168,7 @@ class Collector:
             (self.station_id, st.get("name"), st.get("regionTimezone"), int(st.get("startOperatingTime") or 0),
              st.get("installedCapacity"), json.dumps(st, ensure_ascii=False), int(time.time())),
         )
+        set_state(self.db, "need_choice", "")
         self._seed_site(st)
         for d in devices.get("deviceListItems", []):
             store.upsert_device(self.db, d)
@@ -173,11 +176,15 @@ class Collector:
         self.db.commit()
         log.info("station %s, inverter %s", self.station_id, self.inverter_sn)
 
+    def _need_choice(self) -> None:
+        """Shown on the dashboard (guard checks) until the owner picks in the setup."""
+        set_state(self.db, "need_choice", json.dumps(self.chosen()))     # shown until the choice changes
+        self.db.commit()
+
     def chosen(self) -> tuple[str | None, str | None]:
         """The station and inverter the owner picked in the setup (DEYE_STATION_ID / DEYE_DEVICE_SN win);
         None = the first of the account."""
-        return (os.environ.get("DEYE_STATION_ID") or appconf.get(self.db, "deye_station_id"),
-                os.environ.get("DEYE_DEVICE_SN") or appconf.get(self.db, "deye_device_sn"))
+        return appconf.deye_choice(self.db)
 
     def choice_changed(self) -> bool:
         st, sn = self.chosen()
@@ -370,6 +377,8 @@ class Collector:
                      datetime.combine(start, datetime.min.time(), self.tz).timestamp())
         now = int(time.time())
         while cursor < now:
+            if self.choice_changed():
+                raise ChoiceChanged()
             end = min(now, cursor + STATION_WINDOW_DAYS * 86400)
             n = self.fetch_station_frames(cursor, end, "backfill")
             log.info("station frames %s .. %s: %d", self.local_date(cursor), self.local_date(end), n)
@@ -488,9 +497,8 @@ class Collector:
                     if not secrets.deye_ready():
                         log.info("Deye access removed (setup reset); waiting for a new one")
                         return
-                    log.info("Deye access changed, signing in again")
-                    self.client = DeyeClient(self._config())
-                    self.discover()
+                    log.info("Deye access changed; starting the collector again")
+                    return
                 self.tz = appconf.timezone(self.db)
                 self.poll()
             except DataReplaced:
@@ -500,6 +508,16 @@ class Collector:
                 log.exception("poll failed; retrying next round")
             # 5-7 minutes with a little jitter so polls don't lock onto the logger's phase
             stop.wait(max(300, base + random.randint(-30, 60)))
+
+
+def wait_for_choice(c: "Collector", stop: threading.Event, max_s: int = 6 * 3600) -> None:
+    """Until the owner picks in the setup (the database only, no Deye calls), at most a few hours
+    (a station added to the account meanwhile is seen then)."""
+    before, waited = c.chosen(), 0
+    while waited < max_s and c.chosen() == before and secrets.deye_ready():
+        if stop.wait(CHOICE_WAIT_S):
+            return
+        waited += CHOICE_WAIT_S
 
 
 def wait_for_access(stop: threading.Event | None = None) -> bool:
@@ -534,7 +552,7 @@ def run_forever(stop: threading.Event | None = None) -> None:
             if not told_choice:
                 log.warning("%s: pick the station and inverter in the dashboard's setup (/setup); waiting", exc)
                 told_choice = True
-            stop.wait(CHOICE_WAIT_S)
+            wait_for_choice(c, stop)
         except Exception:
             log.exception("collector stopped; starting again in 5 minutes")
             stop.wait(300)

@@ -567,9 +567,10 @@ CSV_COLUMNS = {   # accepted header names (lower case) -> field
 MAX_CSV_BYTES, MAX_CSV_ROWS = 1_000_000, 500
 DMY = re.compile(r"^(\d{1,2})[./](\d{1,2})[./](\d{4})$")
 THOUSANDS_DOT = re.compile(r"^-?\d{1,3}(\.\d{3})+$")
+THOUSANDS_COMMA = re.compile(r"^-?\d{1,3}(,\d{3})+$")
 
 
-def _csv_number(v: str, comma_file: bool) -> str:
+def _csv_number(v: str, comma_file: bool, dot_file: bool = False) -> str:
     """A number as people write it: 1234.5, 1234,5, 1.234,56, 1,234.56, 1 234,5. With both marks the last one is
     the decimal mark; a lone comma is decimal; a lone dot is decimal unless it groups thousands (1.234) in a file
     that writes decimals with a comma."""
@@ -578,18 +579,20 @@ def _csv_number(v: str, comma_file: bool) -> str:
         dec = "," if v.rfind(",") > v.rfind(".") else "."
         return v.replace("." if dec == "," else ",", "").replace(",", ".")
     if "," in v:
+        if dot_file and not comma_file and THOUSANDS_COMMA.match(v):     # 1,234 in a file with 98.40
+            return v.replace(",", "")
         return v.replace(",", ".") if v.count(",") == 1 else v.replace(",", "")
     if comma_file and THOUSANDS_DOT.match(v):
         return v.replace(".", "")
     return v
 
 
-def _csv_value(field: str, v: str, comma_file: bool) -> str:
+def _csv_value(field: str, v: str, comma_file: bool, dot_file: bool = False) -> str:
     v = (v or "").strip()
     if field in ("period_from", "period_to", "issued") and (m := DMY.match(v)):
         return f"{m.group(3)}-{int(m.group(2)):02d}-{int(m.group(1)):02d}"
     if field.endswith(("_kwh", "_ccy")):
-        return _csv_number(v, comma_file)
+        return _csv_number(v, comma_file, dot_file)
     return v
 
 
@@ -624,12 +627,14 @@ def parse_invoice_csv(text: str) -> list[dict]:
     if len(rows) - 1 > MAX_CSV_ROWS:
         raise HTTPException(413, f"Най-много {MAX_CSV_ROWS} фактури наведнъж")
     numeric = [v.strip() for row in rows[1:] for f, v in zip(head, row) if f and f.endswith(("_kwh", "_ccy"))]
-    comma_file = any("," in v and "." not in v for v in numeric)     # some value has a decimal comma
+    # which decimal mark the file uses: a value with only a comma, or only a dot, that cannot be thousands
+    comma_file = any("," in v and "." not in v and not THOUSANDS_COMMA.match(v) for v in numeric)
+    dot_file = any("." in v and "," not in v and not THOUSANDS_DOT.match(v) for v in numeric)
     out = []
     for n, row in enumerate(rows[1:], start=2):
         if not any(c.strip() for c in row):
             continue
-        body = {f: _csv_value(f, v, comma_file) for f, v in zip(head, row) if f}
+        body = {f: _csv_value(f, v, comma_file, dot_file) for f, v in zip(head, row) if f}
         try:
             out.append({"line": n, "invoice": manual_invoice(body), "error": None})
         except HTTPException as exc:
@@ -646,9 +651,15 @@ def pdf_support():
 async def upload_invoice_csv(request: Request, save: bool = False):
     """Body: {"csv": text}. save=false shows what was read; save=true stores every valid row that does not
     overlap an invoice already entered (or another row of the file) and reports the rest."""
-    if int(request.headers.get("content-length") or 0) > 4 * MAX_CSV_BYTES:     # JSON escapes can grow the text
-        raise HTTPException(413, "Файлът е над 1 MB")
-    body = await request.json()
+    raw = bytearray()
+    async for chunk in request.stream():          # capped while reading (a chunked upload has no length)
+        raw += chunk
+        if len(raw) > 4 * MAX_CSV_BYTES:          # JSON escapes can grow the text
+            raise HTTPException(413, "Файлът е над 1 MB")
+    try:
+        body = json.loads(raw)
+    except ValueError:
+        raise HTTPException(400, "Липсва съдържанието на CSV файла") from None
     text = body.get("csv") if isinstance(body, dict) else None
     if not isinstance(text, str):
         raise HTTPException(400, "Липсва съдържанието на CSV файла")

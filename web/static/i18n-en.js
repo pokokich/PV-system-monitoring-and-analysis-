@@ -1011,6 +1011,7 @@ window.I18N_EN = {
 "Фактура „{0}“ вече е въведена": "Invoice „{0}“ has already been entered",
 "Тази инсталация вече пази данни от друг инвертор. За втори инвертор ползвай отделна инсталация (отделна папка с данни или отделен Docker).": "This installation already keeps data of another inverter. For a second inverter use a separate installation (its own data folder or its own Docker).",
 "Този инвертор е в друга станция": "This inverter belongs to another station",
+"Акаунтът в Deye има няколко станции или инвертора: избери кой да се следи в първоначалната настройка (/setup)": "The Deye account has several stations or inverters: pick which one to follow in the first-run setup (/setup)",
 "Номерът се повтаря във файла": "The number appears twice in the file",
 "Файлът не е текст в UTF-8": "The file is not UTF-8 text",
 "датата е във формат ГГГГ-ММ-ДД": "date must be in YYYY-MM-DD format",

@@ -163,26 +163,33 @@ class DeyeClient:
 
     def all_stations(self, size: int = 50, max_pages: int = 40) -> dict:
         """Every station of the account (an installer's account can hold more than one page)."""
-        out: list[dict] = []
+        out: dict = {}
         for page in range(1, max_pages + 1):
-            got = self.station_list(page, size).get("stationList") or []
-            out += got
-            if len(got) < size:
+            resp = self.station_list(page, size)
+            got = resp.get("stationList") or []
+            new = {s.get("id"): s for s in got if s.get("id") not in out}
+            out.update(new)
+            # stop on an empty page, a page with nothing new, or once the total is reached (Deye may cap
+            # the page below the size asked for, so a short page alone does not mean the end)
+            if not new or (resp.get("total") is not None and len(out) >= int(resp["total"])):
                 break
-        return {"stationList": out}
+        return {"stationList": list(out.values())}
 
     def all_station_devices(self, station_ids: list[int], size: int = 50, chunk: int = 10,
                             max_pages: int = 40) -> dict:
         """Every device of these stations: the ids a few at a time, every page."""
-        out: list[dict] = []
+        out: dict = {}
         for i in range(0, len(station_ids), chunk):
             ids = station_ids[i:i + chunk]
+            seen = len(out)
             for page in range(1, max_pages + 1):
-                got = self.station_devices(ids, page, size).get("deviceListItems") or []
-                out += got
-                if len(got) < size:
+                resp = self.station_devices(ids, page, size)
+                got = resp.get("deviceListItems") or []
+                new = {d.get("deviceSn"): d for d in got if d.get("deviceSn") not in out}
+                out.update(new)
+                if not new or (resp.get("total") is not None and len(out) - seen >= int(resp["total"])):
                     break
-        return {"deviceListItems": out}
+        return {"deviceListItems": list(out.values())}
 
     def station_latest(self, station_id: int) -> dict:
         return self._post("/station/latest", {"stationId": station_id})
