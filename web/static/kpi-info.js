@@ -37,16 +37,12 @@ window.KPI_INFO = {
     en: ["How many kWh each installed kilowatt produced, so periods with a different number of panels compare fairly.", "PV production / installed kWp for each day (from the dated panel records).", "Compare with PVGIS for your location on the Goals page (Central Europe ~1,000–1,400 kWh/kWp a year)."],
   },
   "Пикова PV мощност": {
-    bg: ["Най-високата мощност от панелите в периода.", "Максимум от 5-минутните кадри на Deye.", "Над 15 kW не може: това е лимитът на инвертора."],
-    en: ["The highest power from the panels in the period.", "Maximum of Deye's 5-minute frames.", "It cannot exceed 15 kW: that is the inverter's limit."],
+    bg: ["Най-високата мощност от панелите в периода.", "Максимум от 5-минутните кадри на Deye.", "Не може да е над мощността на инвертора (виж Здраве)."],
+    en: ["The highest power from the panels in the period.", "Maximum of Deye's 5-minute frames.", "It cannot exceed the inverter's rated power (see Health)."],
   },
-  "Покрив, специфичен добив": {
-    bg: ["Добивът на kWp на първия масив (MPPT1).", "Енергия от PV1 / kWp на масива от Настройки; само за дните с данни по стрингове.", "Масивът без сянка и с по-добра посока трябва да е по-високо."],
-    en: ["Yield per kWp of the first array (MPPT1).", "PV1 energy / kWp of the array from Settings; only days with per-string data.", "The array with less shade and better orientation should be higher."],
-  },
-  "Навес, специфичен добив": {
-    bg: ["Добивът на kWp на втория масив (MPPT2).", "Енергия от PV2 / kWp на масива от Настройки; само за дните с данни по стрингове.", "Разлика от над 10–15% при сходна посока е знак за сянка, замърсяване или повреда."],
-    en: ["Yield per kWp of the second array (MPPT2).", "PV2 energy / kWp of the array from Settings; only days with per-string data.", "A gap above 10–15% with similar orientation points to shade, dirt or a fault."],
+  "PV{n}, специфичен добив": {
+    bg: ["Добивът на kWp на масива на този вход (MPPT).", "Енергия от входа / kWp на масива от Настройки; само за дните с данни по входове.", "Разлика от над 10–15% между масиви със сходна посока е знак за сянка, замърсяване или повреда."],
+    en: ["Yield per kWp of the array on this input (MPPT).", "Energy of the input / kWp of the array from Settings; only days with per-input data.", "A gap above 10–15% between arrays with similar orientation points to shade, dirt or a fault."],
   },
   "Инвертор, макс. температура": {
     bg: ["Най-високата температура на радиатора на инвертора (AC страната).", "Максимум от кадрите на Deye; DC температура API-то не дава.", "До ~60 °C е нормално; над 70 °C инверторът намалява мощността."],
@@ -258,13 +254,13 @@ window.KPI_INFO = {
     bg: ["Колко години се очаква да издържи инверторът при сегашните температури.", "Проектният живот / фактора на стареене от топлина.", ""],
     en: ["How many years the inverter is expected to last at current temperatures.", "Design life / the heat ageing factor.", ""],
   },
-  "Време на максимална мощност 15 kW": {
-    bg: ["Колко часа този месец инверторът е работил на лимита си от 15 kW.", "Време с AC мощност поне 97% от 15 kW.", "Много часове значи, че панелите могат повече, отколкото инверторът пропуска."],
-    en: ["Hours this month the inverter ran at its 15 kW limit.", "Time with AC power at least 97% of 15 kW.", "Many hours means the panels could deliver more than the inverter lets through."],
+  "Време на максимална мощност": {
+    bg: ["Колко часа този месец инверторът е работил на лимита на мощността си.", "Време с AC мощност поне 97% от номиналната (от Deye или Настройки).", "Много часове значи, че панелите могат повече, отколкото инверторът пропуска."],
+    en: ["Hours this month the inverter ran at its power limit.", "Time with AC power at least 97% of the rated power (from Deye or Settings).", "Many hours means the panels could deliver more than the inverter lets through."],
   },
   "Прекъсвания на мрежата": {
-    bg: ["Колко пъти е спирал токът от мрежата.", "Кадри, в които и трите фази са под 50 V.", ""],
-    en: ["How many times the grid supply went down.", "Frames where all three phases are below 50 V.", ""],
+    bg: ["Колко пъти е спирал токът от мрежата.", "Кадри, в които всички фази на инвертора са под 50 V.", ""],
+    en: ["How many times the grid supply went down.", "Frames where every phase of the inverter is below 50 V.", ""],
   },
   "Пренапрежение в мрежата (над 253 V)": {
     bg: ["Колко пъти напрежението в мрежата е било над допустимото (230 V + 10%).", "5-минутни кадри с напрежение над 253 V на някоя фаза.", "Често пренапрежение е проблем на мрежовия оператор и може да изключва инвертора."],
@@ -355,15 +351,10 @@ window.KPI_INFO = {
   "Maximum der 5-Minuten-Momentaufnahmen von Deye.",
   "Sie kann die Grenze des Wechselrichters nicht überschreiten."
  ],
- "Покрив, специфичен добив": [
-  "Ertrag pro kWp des ersten Feldes (MPPT1).",
-  "PV1-Energie / kWp des Feldes aus den Einstellungen; nur Tage mit String-Daten.",
-  "Das Feld mit weniger Schatten und besserer Ausrichtung sollte höher liegen."
- ],
- "Навес, специфичен добив": [
-  "Ertrag pro kWp des zweiten Feldes (MPPT2).",
-  "PV2-Energie / kWp des Feldes aus den Einstellungen; nur Tage mit String-Daten.",
-  "Eine Lücke über 10–15% bei ähnlicher Ausrichtung deutet auf Schatten, Schmutz oder einen Fehler."
+ "PV{n}, специфичен добив": [
+  "Ertrag pro kWp des Feldes an diesem Eingang (MPPT).",
+  "Energie des Eingangs / kWp des Feldes aus den Einstellungen; nur Tage mit Daten je Eingang.",
+  "Eine Lücke über 10–15% zwischen Feldern mit ähnlicher Ausrichtung deutet auf Schatten, Schmutz oder einen Fehler."
  ],
  "Инвертор, макс. температура": [
   "Die höchste Temperatur des Wechselrichter-Kühlkörpers (AC-Seite).",
@@ -615,14 +606,14 @@ window.KPI_INFO = {
   "Auslegungslebensdauer / Faktor der Wärmealterung.",
   ""
  ],
- "Време на максимална мощност 15 kW": [
+ "Време на максимална мощност": [
   "Stunden in diesem Monat, in denen der Wechselrichter an seiner Leistungsgrenze lief.",
   "Zeit mit AC-Leistung von mindestens 97% der Nennleistung.",
   "Viele Stunden heißt, die Module könnten mehr liefern, als der Wechselrichter durchlässt."
  ],
  "Прекъсвания на мрежата": [
   "Wie oft die Netzversorgung ausgefallen ist.",
-  "Momentaufnahmen, in denen alle drei Phasen unter 50 V liegen.",
+  "Momentaufnahmen, in denen alle Phasen des Wechselrichters unter 50 V liegen.",
   ""
  ],
  "Пренапрежение в мрежата (над 253 V)": [

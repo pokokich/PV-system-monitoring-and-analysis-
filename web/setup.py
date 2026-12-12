@@ -273,14 +273,23 @@ def deye_choice(x: ChoiceIn):
     conn = data.connect()
     try:
         other = conn.execute("SELECT 1 FROM station_frame WHERE station_id != ? LIMIT 1", (x.station_id,)).fetchone()
+        sn_now = conn.execute("SELECT device_sn FROM device_frame LIMIT 1").fetchone()
+        sn_station = conn.execute("SELECT station_id FROM device WHERE sn = ?", (x.device_sn,)).fetchone() \
+            if x.device_sn else None
     finally:
         conn.close()
     if other:
         raise HTTPException(409, "Тази инсталация вече пази данни от друга станция. За втора система ползвай отделна "
                                  "инсталация (отделна папка с данни или отделен Docker).")
+    if sn_now and x.device_sn and x.device_sn != sn_now[0]:
+        raise HTTPException(409, "Тази инсталация вече пази данни от друг инвертор. За втори инвертор ползвай отделна "
+                                 "инсталация (отделна папка с данни или отделен Docker).")
+    if sn_station and sn_station[0] is not None and int(sn_station[0]) != x.station_id:
+        raise HTTPException(400, "Този инвертор е в друга станция")
+    sn = x.device_sn or (sn_now[0] if sn_now else None)      # keep the inverter whose data is already here
 
     def fn(c):
-        for k, v in (("deye_station_id", str(x.station_id)), ("deye_device_sn", x.device_sn or None)):
+        for k, v in (("deye_station_id", str(x.station_id)), ("deye_device_sn", sn)):
             c.execute("INSERT INTO app_setting (key, value, updated_at) VALUES (?, ?, ?) "
                       "ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
                       (k, v, settings.now()))

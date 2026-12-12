@@ -43,15 +43,16 @@ HISTORY_POINT_BATCHES = [
 PV_POINT = re.compile(r"^DC(Power|Voltage|Current)PV(\d+)$")
 
 
-def history_points(known: set[str], used_inputs: set[int]) -> list[list[str]]:
+def history_points(known: set[str], used_inputs: set[int] | None) -> list[list[str]]:
     """The /device/history batches for this inverter: the usual points it reports (a single-phase one has
     no L2/L3), and power, voltage and current of every PV input in use (1-4 or more; Deye lists PV3/PV4
-    on two-input models too, at 0 V, so an input counts only once it had a voltage, inputs 1-2 always)."""
+    on two-input models too, at 0 V, so an input counts only once it had a voltage, inputs 1-2 always).
+    used_inputs None = every input the inverter lists (the first backfill, when no voltage was seen yet)."""
     if not known:
         return HISTORY_POINT_BATCHES          # nothing seen yet: the defaults
     base = [k for batch in HISTORY_POINT_BATCHES for k in batch if not PV_POINT.match(k) and k in known]
     inputs = sorted({int(m.group(2)) for k in known if (m := PV_POINT.match(k))})
-    pv = [f"DC{q}PV{n}" for n in inputs if n <= 2 or n in used_inputs for q in ("Power", "Voltage", "Current")
+    pv = [f"DC{q}PV{n}" for n in inputs if n <= 2 or used_inputs is None or n in used_inputs for q in ("Power", "Voltage", "Current")
           if f"DC{q}PV{n}" in known]
     points = pv + base
     return [points[i:i + 5] for i in range(0, len(points), 5)]
@@ -62,11 +63,20 @@ STATION_WINDOW_DAYS = 30          # /station/history/power window per call durin
 LOGGER_STEP_S = 300
 ALERT_WINDOW_S = 30 * 86400 - 60  # /device/alertList allows at most 30 days per call
 ALERT_EVERY_S = 3600              # inverter alarms are read once an hour (~720 calls a month)
+CHOICE_WAIT_S = 60                # several stations/inverters and no choice yet: look again this often
 MERGE_WINDOW_S = 90               # history point within this of a stored frame = same frame
+
+
+class NeedChoice(Exception):
+    """The account has several stations or inverters and the owner has not picked one in the setup yet."""
 
 
 class DataReplaced(Exception):
     """The owner imported data or restored a copy (Settings > Data): start again on the new data."""
+
+
+class ChoiceChanged(DataReplaced):
+    """Another station or inverter was picked in the setup during the backfill: start again."""
 
 
 class Collector:
@@ -122,9 +132,26 @@ class Collector:
     def discover(self) -> None:
         stations = self.call("discover", "/station/list", {}, self.client.station_list)["stationList"]
         wanted = self.chosen()[0]
+        if not wanted:
+            # no choice made: the station whose data is already here, else the only one; with several, wait
+            row = self.db.execute("SELECT station_id FROM station_frame LIMIT 1").fetchone()
+            if row:
+                wanted = str(row[0])
+            elif len(stations) > 1:
+                raise NeedChoice(f"{len(stations)} stations in this Deye account")
         st = next((s for s in stations if not wanted or str(s["id"]) == wanted), None)
         if st is None:
             raise RuntimeError(f"station {wanted or '(any)'} not found in this Deye account")
+        devices = self.call("discover", "/station/device", {"stationIds": [int(st["id"])]},
+                            lambda: self.client.station_devices([int(st["id"])]))
+        inverters = [d["deviceSn"] for d in devices.get("deviceListItems", []) if d.get("deviceType") == "INVERTER"]
+        wanted_sn = self.chosen()[1]
+        if not wanted_sn:
+            row = self.db.execute("SELECT device_sn FROM device_frame LIMIT 1").fetchone()
+            if row:
+                wanted_sn = row[0]
+            elif len(inverters) > 1:
+                raise NeedChoice(f"{len(inverters)} inverters in station {st['id']}")
         self.station_id = int(st["id"])
         self.db.execute(
             "INSERT INTO station (id, name, timezone, start_operating_ts, installed_kwp, meta_json, updated_at) "
@@ -135,12 +162,8 @@ class Collector:
              st.get("installedCapacity"), json.dumps(st, ensure_ascii=False), int(time.time())),
         )
         self._seed_site(st)
-        devices = self.call("discover", "/station/device", {"stationIds": [self.station_id]},
-                            lambda: self.client.station_devices([self.station_id]))
         for d in devices.get("deviceListItems", []):
             store.upsert_device(self.db, d)
-        wanted_sn = self.chosen()[1]
-        inverters = [d["deviceSn"] for d in devices.get("deviceListItems", []) if d.get("deviceType") == "INVERTER"]
         self.inverter_sn = wanted_sn or (inverters[0] if inverters else None)
         self.db.commit()
         log.info("station %s, inverter %s", self.station_id, self.inverter_sn)
@@ -287,6 +310,8 @@ class Collector:
 
     def history_batches(self) -> list[list[str]]:
         known = {r[0] for r in self.db.execute("SELECT key FROM metric")}
+        if not get_state(self.db, "backfill_done"):
+            return history_points(known, None)      # set up at night: inputs 3/4 show 0 V yet, so ask for all
         used = set()
         for key, mid in self.db.execute("SELECT key, id FROM metric WHERE key LIKE 'DCVoltagePV%'"):
             m = PV_POINT.match(key)
@@ -356,6 +381,8 @@ class Collector:
         day = max(start, today - timedelta(days=DEVICE_HISTORY_DAYS))
         done = set(json.loads(get_state(self.db, "backfill_device_days", "[]")))
         while day < today:
+            if self.choice_changed():
+                raise ChoiceChanged()               # another station/inverter picked meanwhile: start again
             if day.isoformat() not in done:
                 new = self.fetch_device_history_day(day, "backfill")
                 log.info("inverter history %s: %d frames", day, new)
@@ -466,6 +493,7 @@ def run_forever(stop: threading.Event | None = None) -> None:
     """The collector's main loop with restarts, for `run` and the desktop app."""
     stop = stop or threading.Event()
     connect(os.environ.get("DB_PATH", "./data/pv.sqlite")).close()   # the dashboard's setup needs the tables
+    told_choice = False
     while not stop.is_set():
         if not wait_for_access(stop):
             return
@@ -476,6 +504,11 @@ def run_forever(stop: threading.Event | None = None) -> None:
             c.run(stop)
         except DataReplaced:
             log.info("database replaced (import or restore); starting the collector again")
+        except NeedChoice as exc:
+            if not told_choice:
+                log.warning("%s: pick the station and inverter in the dashboard's setup (/setup); waiting", exc)
+                told_choice = True
+            stop.wait(CHOICE_WAIT_S)
         except Exception:
             log.exception("collector stopped; starting again in 5 minutes")
             stop.wait(300)

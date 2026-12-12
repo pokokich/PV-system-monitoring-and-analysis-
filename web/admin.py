@@ -9,6 +9,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import math
 import re
 import shutil
 import subprocess
@@ -183,6 +184,8 @@ def clean(spec: dict, body: dict) -> dict:
             try:
                 v = float(v)
             except (TypeError, ValueError):
+                raise HTTPException(400, f"„{lbl}“ трябва да е число")
+            if not math.isfinite(v):
                 raise HTTPException(400, f"„{lbl}“ трябва да е число")
             if kind == "int":
                 if v != int(v):
@@ -456,7 +459,7 @@ def store_manual(c, x: dict, old_no: str | None) -> None:
         c.execute("DELETE FROM grid_invoice WHERE invoice_no = ?", (old_no,))
     else:
         if c.execute("SELECT 1 FROM grid_invoice WHERE invoice_no = ?", (x["invoice_no"],)).fetchone():
-            raise HTTPException(409, f"Фактура {x['invoice_no']} вече е въведена")
+            raise HTTPException(409, f"Фактура „{x['invoice_no']}“ вече е въведена")
         source = "ръчно въведена"
     c.execute("INSERT INTO grid_invoice (invoice_no, issued, period_from, period_to, meter_no, day_kwh, night_kwh, energy_ccy, "
               "network_ccy, tax_base_ccy, vat_ccy, total_ccy, source_file) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -490,7 +493,7 @@ async def update_invoice(invoice_no: str, request: Request):
 
     def fn(c):
         if x["invoice_no"] != invoice_no and c.execute("SELECT 1 FROM grid_invoice WHERE invoice_no = ?", (x["invoice_no"],)).fetchone():
-            raise HTTPException(409, f"Фактура {x['invoice_no']} вече е въведена")
+            raise HTTPException(409, f"Фактура „{x['invoice_no']}“ вече е въведена")
         if o := overlap(c, x["period_from"], x["period_to"], invoice_no):
             raise overlap_error(o)
         store_manual(c, x, invoice_no)
@@ -563,42 +566,70 @@ CSV_COLUMNS = {   # accepted header names (lower case) -> field
 }
 MAX_CSV_BYTES, MAX_CSV_ROWS = 1_000_000, 500
 DMY = re.compile(r"^(\d{1,2})[./](\d{1,2})[./](\d{4})$")
+THOUSANDS_DOT = re.compile(r"^-?\d{1,3}(\.\d{3})+$")
 
 
-def _csv_value(field: str, v: str, decimal_comma: bool) -> str:
+def _csv_number(v: str, comma_file: bool) -> str:
+    """A number as people write it: 1234.5, 1234,5, 1.234,56, 1,234.56, 1 234,5. With both marks the last one is
+    the decimal mark; a lone comma is decimal; a lone dot is decimal unless it groups thousands (1.234) in a file
+    that writes decimals with a comma."""
+    v = v.replace("\u00a0", "").replace("\u202f", "").replace(" ", "").replace("'", "")
+    if "," in v and "." in v:
+        dec = "," if v.rfind(",") > v.rfind(".") else "."
+        return v.replace("." if dec == "," else ",", "").replace(",", ".")
+    if "," in v:
+        return v.replace(",", ".") if v.count(",") == 1 else v.replace(",", "")
+    if comma_file and THOUSANDS_DOT.match(v):
+        return v.replace(".", "")
+    return v
+
+
+def _csv_value(field: str, v: str, comma_file: bool) -> str:
     v = (v or "").strip()
     if field in ("period_from", "period_to", "issued") and (m := DMY.match(v)):
         return f"{m.group(3)}-{int(m.group(2)):02d}-{int(m.group(1)):02d}"
     if field.endswith(("_kwh", "_ccy")):
-        v = v.replace("\u00a0", "").replace(" ", "")
-        if decimal_comma:
-            v = v.replace(".", "").replace(",", ".")
+        return _csv_number(v, comma_file)
     return v
+
+
+def _header(name: str) -> str | None:
+    name = re.sub(r"\s*[(\[].*?[)\]]\s*$", "", name.strip().lower())     # "Дневна (kWh)" -> "дневна"
+    return CSV_COLUMNS.get(name)
 
 
 def parse_invoice_csv(text: str) -> list[dict]:
     """Rows of a CSV with a header (period_from, period_to, day_kwh, night_kwh, total and optional invoice_no,
     issued, tax_base; Bulgarian names too). Comma, semicolon or tab; dates YYYY-MM-DD or DD.MM.YYYY; with ";"
     a decimal comma. Each row: the invoice or its error."""
-    if len(text.encode()) > MAX_CSV_BYTES:
+    try:
+        size = len(text.encode())
+    except UnicodeEncodeError:
+        raise HTTPException(400, "Файлът не е текст в UTF-8")
+    if size > MAX_CSV_BYTES:
         raise HTTPException(413, "Файлът е над 1 MB")
-    text = text.lstrip("\ufeff")
-    first = text.splitlines()[0] if text.strip() else ""
+    lines = text.lstrip("\ufeff").splitlines()
+    if lines and lines[0].strip().lower().startswith("sep="):      # Excel's "sep=;" line
+        lines = lines[1:]
+    text = "\n".join(lines)
+    first = lines[0] if lines else ""
     delim = max((";", ",", "\t"), key=first.count)
     rows = list(csv.reader(io.StringIO(text), delimiter=delim))
     if len(rows) < 2:
         raise HTTPException(400, "CSV файлът няма редове с данни")
-    head = [CSV_COLUMNS.get(h.strip().lower()) for h in rows[0]]
+    head = [_header(h) for h in rows[0]]
     missing = [f for f in ("period_from", "period_to", "day_kwh", "night_kwh", "total_ccy") if f not in head]
     if missing:
         raise HTTPException(400, "Липсват колони: " + ", ".join(missing))
     if len(rows) - 1 > MAX_CSV_ROWS:
         raise HTTPException(413, f"Най-много {MAX_CSV_ROWS} фактури наведнъж")
+    numeric = [v.strip() for row in rows[1:] for f, v in zip(head, row) if f and f.endswith(("_kwh", "_ccy"))]
+    comma_file = any("," in v and "." not in v for v in numeric)     # some value has a decimal comma
     out = []
     for n, row in enumerate(rows[1:], start=2):
         if not any(c.strip() for c in row):
             continue
-        body = {f: _csv_value(f, v, delim == ";") for f, v in zip(head, row) if f}
+        body = {f: _csv_value(f, v, comma_file) for f, v in zip(head, row) if f}
         try:
             out.append({"line": n, "invoice": manual_invoice(body), "error": None})
         except HTTPException as exc:
@@ -624,17 +655,23 @@ async def upload_invoice_csv(request: Request, save: bool = False):
     try:
         for r_ in rows:
             x = r_["invoice"]
-            if x and (o := overlap(conn, x["period_from"], x["period_to"], None)):
+            if x and conn.execute("SELECT 1 FROM grid_invoice WHERE invoice_no = ?", (x["invoice_no"],)).fetchone():
+                r_["error"], r_["invoice"] = f"Фактура „{x['invoice_no']}“ вече е въведена", None
+            elif x and (o := overlap(conn, x["period_from"], x["period_to"], None)):
                 r_["error"], r_["invoice"] = overlap_error(o).detail, None
     finally:
         conn.close()
     taken: list[tuple[str, str]] = []
+    numbers: set[str] = set()
     for r_ in rows:
         x = r_["invoice"]
         if x and any(x["period_from"] <= b and x["period_to"] >= a for a, b in taken):
             r_["error"], r_["invoice"] = "Периодът се застъпва с друг ред от файла", None
+        elif x and x["invoice_no"] in numbers:
+            r_["error"], r_["invoice"] = "Номерът се повтаря във файла", None
         elif x:
             taken.append((x["period_from"], x["period_to"]))
+            numbers.add(x["invoice_no"])
     out = {"rows": rows, "valid": sum(1 for r_ in rows if r_["invoice"]), "saved": 0}
     if save and out["valid"]:
         def fn(c):

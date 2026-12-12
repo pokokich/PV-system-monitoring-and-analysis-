@@ -191,7 +191,7 @@ const PV = (() => {
   function infoFor(label) {
     const I = window.KPI_INFO || {};
     const k = String(label || "");
-    const e = I[k] || I[k.replace(/,\s*\d{4}$/, "")];
+    const e = I[k] || I[k.replace(/,\s*\d{4}$/, "")] || I[k.replace(/^PV\d+, /, "PV{n}, ")];
     const ccy = document.documentElement.dataset.ccy || "€";   // the texts are written with "€"
     const L = typeof I18N !== "undefined" ? I18N.lang : "bg";
     return e ? (L === "de" ? e.de || e.en : L === "en" ? e.en : e.bg).map((s) => s.split("€").join(ccy)) : null;

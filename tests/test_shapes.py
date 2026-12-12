@@ -42,6 +42,9 @@ class HistoryPoints(unittest.TestCase):
         flat = [k for b in history_points(known, {3, 4}) for k in b]
         self.assertIn("DCCurrentPV4", flat)
         self.assertEqual(len(flat), len(set(flat)))
+        flat = [k for b in history_points(known, None) for k in b]    # first backfill: every listed input
+        self.assertIn("DCPowerPV3", flat)
+        self.assertIn("DCVoltagePV4", flat)
 
 
 @unittest.skipIf(TestClient is None, "fastapi is not installed")
@@ -118,11 +121,14 @@ class StationChoiceAndCsv(unittest.TestCase):
     def test_station_choice(self):
         bad = self.client.put("/api/setup/deye/choice", json={"station_id": 99})
         self.assertEqual(bad.status_code, 409)                        # the demo data belongs to station 1
-        ok = self.client.put("/api/setup/deye/choice", json={"station_id": 1, "device_sn": "ABC123"})
+        sn = sqlite3.connect(self.db).execute("SELECT device_sn FROM device_frame LIMIT 1").fetchone()[0]
+        other = self.client.put("/api/setup/deye/choice", json={"station_id": 1, "device_sn": "ABC123"})
+        self.assertEqual(other.status_code, 409)                      # data of another inverter is here
+        ok = self.client.put("/api/setup/deye/choice", json={"station_id": 1})
         self.assertEqual(ok.status_code, 200)
         conn = sqlite3.connect(self.db)
         self.assertEqual(dict(conn.execute("SELECT key, value FROM app_setting WHERE key LIKE 'deye_%'").fetchall()),
-                         {"deye_station_id": "1", "deye_device_sn": "ABC123"})
+                         {"deye_station_id": "1", "deye_device_sn": sn})   # the inverter with data is kept
         conn.close()
         self.assertEqual(self.client.put("/api/setup/deye/choice", json={"station_id": 1, "device_sn": "a b"}).status_code, 422)
 
@@ -139,6 +145,90 @@ class StationChoiceAndCsv(unittest.TestCase):
             c.db.execute("INSERT INTO app_setting (key, value) VALUES ('deye_station_id', '2')")
             self.assertTrue(c.choice_changed())
         c.db.close()
+
+    def test_collector_waits_for_a_choice(self):
+        from collector import main
+        from collector.db import connect
+
+        class Fake:
+            def __init__(self, stations, inverters):
+                self.stations, self.inverters = stations, inverters
+
+            def station_list(self):
+                return {"stationList": [{"id": i, "name": f"S{i}", "startOperatingTime": 1_700_000_000}
+                                        for i in self.stations]}
+
+            def station_devices(self, ids):
+                return {"deviceListItems": [{"deviceSn": sn, "deviceType": "INVERTER", "stationId": ids[0]}
+                                            for sn in self.inverters]}
+
+        empty = Path(self.tmp.name) / "empty.sqlite"
+        c = main.Collector.__new__(main.Collector)
+        c.db = connect(empty)
+        c.call = lambda job, ep, req, fn: fn()
+        c.station_id = c.inverter_sn = None
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("DEYE_STATION_ID", None)
+            os.environ.pop("DEYE_DEVICE_SN", None)
+            c.client = Fake([7, 8], ["A"])
+            with self.assertRaises(main.NeedChoice):
+                c.discover()
+            self.assertIsNone(c.db.execute("SELECT 1 FROM station").fetchone())     # nothing stored yet
+            c.client = Fake([7], ["A", "B"])
+            with self.assertRaises(main.NeedChoice):
+                c.discover()
+            c.db.execute("INSERT INTO app_setting (key, value) VALUES ('deye_device_sn', 'B')")
+            c.discover()
+            self.assertEqual((c.station_id, c.inverter_sn), (7, "B"))
+            c.db.execute("DELETE FROM app_setting")
+            c.client = Fake([7, 8], ["A"])
+            c.db.execute("INSERT INTO app_setting (key, value) VALUES ('deye_station_id', '8')")
+            c.discover()
+            self.assertEqual((c.station_id, c.inverter_sn), (8, "A"))
+        c.db.close()
+        # an installation that already has data keeps its station and inverter without a choice
+        c = main.Collector.__new__(main.Collector)
+        c.db = connect(self.db)
+        c.call = lambda job, ep, req, fn: fn()
+        sn = c.db.execute("SELECT device_sn FROM device_frame LIMIT 1").fetchone()[0]
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("DEYE_STATION_ID", None)
+            os.environ.pop("DEYE_DEVICE_SN", None)
+            c.client = Fake([5, 1], [sn, "Z"])
+            c.discover()
+            self.assertEqual((c.station_id, c.inverter_sn), (1, sn))
+        c.db.close()
+
+    def test_csv_numbers(self):
+        from web.admin import _csv_number, parse_invoice_csv
+        cases = [("310.5", False, "310.5"), ("310,5", False, "310.5"), ("1.234,56", True, "1234.56"),
+                 ("1,234.56", False, "1234.56"), ("1.234", True, "1234"), ("1.234", False, "1.234"),
+                 ("1 234,5", True, "1234.5"), ("1\u00a0234,5", True, "1234.5")]
+        for v, comma, want in cases:
+            self.assertEqual(_csv_number(v, comma), want, v)
+        semi = "sep=;\nот;до;Дневна (kWh);нощ;сума;номер\n2020-01-01;2020-01-31;310.5;120.25;98.40;N1\n"
+        x = parse_invoice_csv(semi)[0]["invoice"]
+        self.assertEqual((x["day_kwh"], x["night_kwh"], x["total_ccy"]), (310.5, 120.25, 98.4))   # dots in a ";" file
+        quoted = 'from,to,day,night,total,number\n2020-01-01,2020-01-31,"310,5",120,"1.234,56",N1\n'
+        x = parse_invoice_csv(quoted)[0]["invoice"]
+        self.assertEqual((x["day_kwh"], x["total_ccy"]), (310.5, 1234.56))
+        tab = "from\tto\tday\tnight\ttotal\tnumber\n2020-01-01\t2020-01-31\t310,5\t120\t99\tN1\n"
+        self.assertEqual(parse_invoice_csv(tab)[0]["invoice"]["day_kwh"], 310.5)
+        nan = "from,to,day,night,total,number\n2020-01-01,2020-01-31,nan,120,inf,N1\n"
+        self.assertIsNone(parse_invoice_csv(nan)[0]["invoice"])
+
+    def test_csv_duplicates_and_bad_text(self):
+        text = ("от;до;ден;нощ;сума;номер\n"
+                "01.09.2026;30.09.2026;310,5;120;98,40;A-1\n"
+                "01.10.2026;31.10.2026;290;110;91,00;A-1\n")
+        r = self.client.post("/api/settings/invoices/csv", json={"csv": text}).json()
+        self.assertEqual([x["error"] for x in r["rows"]], [None, "Номерът се повтаря във файла"])
+        self.client.post("/api/settings/invoices/csv?save=true", json={"csv": text})
+        moved = text.replace("2026", "2027")
+        r = self.client.post("/api/settings/invoices/csv", json={"csv": moved}).json()
+        self.assertEqual(r["rows"][0]["error"], "Фактура „A-1“ вече е въведена")
+        self.assertEqual(self.client.post("/api/settings/invoices/csv", content='{"csv": "from;to\\n\\ud800;x\\n"}',
+                                          headers={"Content-Type": "application/json"}).status_code, 400)
 
     def test_invoices_from_csv(self):
         text = ("от;до;ден;нощ;сума;номер\n"
